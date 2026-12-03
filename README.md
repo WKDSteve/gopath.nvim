@@ -26,11 +26,9 @@
 
 > Part of the [wkd](https://wkdsteve.github.io/wkd/) family — see this plugin's [page](https://wkdsteve.github.io/wkd/p/gopath/) on the site.
 
-One key, and you are at the file the cursor is pointing at — however that
-reference happens to be written. gopath.nvim resolves symbols, `require()`
-paths and arbitrary file references under the cursor through a multi-phase
-pipeline, so a `require("a.b")`, a bare path, a `:help` tag and a
-stack-trace line all end in the same place: the right file, at the right line.
+Jump to the file that the reference under the cursor points at: a symbol, a
+`require()` path, a plain path, a `:help` tag or a stack-trace line, opened at
+the right line.
 
 ---
 
