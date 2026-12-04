@@ -2,10 +2,9 @@
 
 gopath.nvim resolves symbols, `require()` paths, and arbitrary file
 references under your cursor through a multi-phase pipeline — LSP →
-Treesitter → whole-line extraction → suffix search → fuzzy alternate — so
-one keypress takes you to the right file, at the right line, however the
-reference is written. See the [project README](../../README.md) for
-install/quickstart, or the [documentation index](../README.md) for deep
+Treesitter → whole-line extraction → suffix search → fuzzy alternate — and
+opens the file at the referenced line. See the [project README](../../README.md)
+for install/quickstart, or the [documentation index](../README.md) for deep
 dives into individual subsystems (`resolution.md`, `cache.md`,
 `lua-symbols.md`).
 

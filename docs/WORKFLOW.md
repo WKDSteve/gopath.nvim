@@ -1,9 +1,8 @@
 # Workflow — using gopath.nvim day to day
 
-Every feature here is documented on its own in `docs/FEATURES/`. This is
-the different question: how the pipeline, cache, and picker actually
-combine once you're jumping around a real codebase, not reading one
-resolver at a time.
+Every feature here is documented on its own in `docs/FEATURES/`. This page
+shows how the pipeline, the cache and the picker work together when jumping
+around a real codebase.
 
 ## `gP` is the default habit; reach for the others only when it guesses wrong
 

@@ -1,8 +1,8 @@
 # gopath.nvim — Documentation
 
-Index of the `docs/` folder. Start at the [project README](../README.md) for
-the elevator pitch; the pages below go deeper on installation, configuration,
-and the individual subsystems.
+Index of the `docs/` folder. The [project README](../README.md) gives the
+overview; the pages below go deeper on installation, configuration, and the
+individual subsystems.
 
 ## Getting it running
 
