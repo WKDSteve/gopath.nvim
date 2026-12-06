@@ -282,7 +282,7 @@ return function(H)
   end)
 
   H.check("shorten_known: unlike shorten_segment, a bare folder name never matches", function()
-    -- The whole point of the literal match: "nvim" alone (no full stdpath
+    -- The point of the literal match: "nvim" alone (no full stdpath
     -- prefix before it) must NOT be rewritten -- that would be exactly the
     -- false-positive risk shorten_prefix exists to avoid.
     local pairs_list = { { var = "NVIM_CONFIG_DIR", dir = "/home/x/.config/nvim" } }
