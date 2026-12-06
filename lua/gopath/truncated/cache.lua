@@ -531,7 +531,7 @@ function M._finalize_build(callback, built_for)
       state.building = false
       state.paths, state.norm, state.last_built, state.capped = {}, {}, nil, false
       -- The caller's callback goes with the replacement build: it asked for "a
-      -- build", and that build's result is the honest answer -- not a "failed"
+      -- build", and that build's result is the correct answer -- not a "failed"
       -- (`:Gopath cache build` and the deferred start build would log one).
       M.build_async(callback)
       return
