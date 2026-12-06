@@ -155,8 +155,8 @@ aggregator to register it in.
 Two house rules:
 
 * **Assert the reported text, not just that something failed.** A guard that
-  turns a raw `E739` into "Could not create file: …" is the whole point of the
-  guard; `pcall(...) == false` would pass either way.
+  turns a raw `E739` into "Could not create file: …" is what the
+  guard is for; `pcall(...) == false` would pass either way.
 * **Leave the editor as you found it.** `H.config_sandbox` restores the config
   to what it was before `fn` ran, not just to the defaults (`get()` hands back
   the live table, and `setup()` resets to defaults rather than an earlier
