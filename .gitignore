@@ -158,3 +158,6 @@ docs/map/
 
 # testing.nvim / lib.nvim checkouts made by CI (scripts/test.sh looks in .deps/)
 .deps/
+
+# Agent worktrees (marksman reads only .gitignore)
+.claude/worktrees/
