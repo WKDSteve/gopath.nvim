@@ -104,6 +104,10 @@ Multiple keys for one action: >lua
 
 Unified command with tab-completion at every level:        *:Gopath*
 
+  :Gopath {subcommand} [args]
+      Resolve the file path under the cursor and act on it, as the
+      subcommand says.
+
   :Gopath open [edit|split|vsplit|tab|explorer]
       Resolve and open target with the given mode.
       "explorer" reveals the target in the system file manager
