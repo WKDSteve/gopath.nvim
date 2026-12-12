@@ -1,0 +1,61 @@
+-- gF hands a URL and an image to the real default programs of the machine (task gopath.nvim/abnahme-runde-gopath-
+-- nvim-im-echten-editor, points "gF auf einer URL" and "gF auf einem Bild ohne images.nvim"). gopath.external checks
+-- the hand-over against stand-ins; this sheet lets lib.nvim's opener start the real programs and waits for their
+-- windows: new in the run, of one of the programs below, with the URL's host or the file's name in the title; then
+-- each is closed as its close button does (never a kill). Which program is the default depends on the machine, so the
+-- sheet allows several; on CI and off Windows it is a reported skip (testing.nvim, `window` step).
+-- The PDF point is not here: on the machine this was written on, .pdf is bound to a program that is not installed
+-- (nothing opens, by hand either).
+
+local BROWSERS = { "chrome", "msedge", "firefox", "brave", "opera" }
+-- the Photos app of Windows draws its window in ApplicationFrameHost
+local VIEWERS =
+  { "ApplicationFrameHost", "Photos", "PhotosApp", "IrfanView", "i_view64", "nomacs", "ImageGlass" }
+
+return {
+  id = "gopath.external-real",
+  feature = "gopath.external",
+  title = "gopath.nvim: gF on a URL and on an image opens the browser and the image viewer of the machine",
+  task = "gopath.nvim/abnahme-runde-gopath-nvim-im-echten-editor",
+  steps = {
+    {
+      lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua")
+      _G.setup()
+      -- a 2x2 PNG
+      local png = vim.base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=="
+      )
+      local path = _G.DIR .. "/docs/gopath-sheet-gF.png"
+      vim.fn.mkdir(vim.fs.dirname(path), "p")
+      local f = assert(io.open(path, "wb"))
+      f:write(png)
+      f:close()]],
+      note = "a real PNG in the project",
+    },
+    {
+      lua = [[_G.on("read https://gopath-sheet.example.test/a?b=1&c=2#top please", 8)]],
+    },
+    { keys = "gF", note = "gF on a URL with a query and a fragment" },
+    {
+      window = "gopath-sheet.example.test",
+      process = BROWSERS,
+      timeout = 30000,
+      note = "the browser comes up with the page of that host",
+    },
+    { close = "gopath-sheet.example.test", timeout = 10000, note = "and closes again" },
+    { lua = [[_G.on("docs/gopath-sheet-gF.png")]] },
+    { keys = "gF", note = "gF on the image (no images.nvim)" },
+    { expect = [[vim.bo.buftype == "nofile"]], note = "Neovim opened no buffer for it" },
+    {
+      window = "gopath-sheet-gF",
+      process = VIEWERS,
+      timeout = 30000,
+      note = "the image viewer shows exactly this file",
+    },
+    { close = "gopath-sheet-gF", timeout = 10000, note = "and closes again" },
+  },
+  manual = {
+    "The browser shows the whole URL, query and fragment included",
+    "gF on a PDF opens the PDF reader with that file (needs a PDF reader bound to .pdf)",
+  },
+}
