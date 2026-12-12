@@ -84,5 +84,8 @@ end
 -- Bootstrap of the old unit runner (scripts/ci/unit_tests.lua called this before the first spec):
 -- the specs expect a configured plugin, e.g. wiring_spec looks for the registered :Gopath command.
 require("gopath").setup({})
+-- ...but not the start build it plans two seconds on: a scan of the real roots that writes the real cache file, and
+-- that lands in whichever case runs then -- one that stubs `cache.build_async` and counts its calls sees one too many.
+require("gopath")._stop_start_build()
 
 return { root = root, deps = found }

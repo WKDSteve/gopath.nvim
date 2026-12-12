@@ -1119,6 +1119,52 @@ return function(H)
     end)
   end)
 
+  H.check("setup: a second setup() replaces the start build the first one planned", function()
+    -- Left waiting, the first one fired too: two seconds into the test bootstrap's setup({}) it hit
+    -- whichever spec case had `cache.build_async` stubbed then (truncated_spec, now and then).
+    H.config_sandbox(function()
+      local timers = {}
+      H.with_modules({
+        ["gopath.bindings"] = { setup = function() end },
+        ["gopath.truncated.cache"] = {
+          setup = function() end,
+          start_periodic_refresh = function() end,
+          needs_refresh = function()
+            return true
+          end,
+        },
+        ["lib.nvim.deps"] = { show_once = function() end },
+      }, function()
+        H.with_field(vim, "defer_fn", function()
+          local t = { stopped = false, closed = false }
+          function t:stop()
+            self.stopped = true
+          end
+          function t:is_closing()
+            return self.closed
+          end
+          function t:close()
+            self.closed = true
+          end
+          timers[#timers + 1] = t
+          return t
+        end, function()
+          local gopath = require("gopath")
+          gopath.setup({ truncated = { enable = true, use_cache = true } })
+          gopath.setup({ truncated = { enable = true, use_cache = true } })
+          H.eq(#timers, 2, "each setup() plans its start build")
+          H.truthy(timers[1].stopped and timers[1].closed, "the first one is called off")
+          H.falsy(timers[2].stopped, "the second one still waits")
+          gopath._stop_start_build()
+          H.truthy(timers[2].stopped and timers[2].closed, "_stop_start_build() calls it off")
+          gopath.setup({ truncated = { enable = false } })
+          H.eq(#timers, 2, "the cache switched off plans none")
+        end)
+      end, { unload = { "gopath" } })
+      H.fresh("gopath")
+    end)
+  end)
+
   H.check("setup: the one-time deps popup is skipped when deps_popup = false", function()
     H.config_sandbox(function()
       local shown = 0

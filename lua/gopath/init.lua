@@ -12,11 +12,30 @@ local R = require("gopath.resolve")
 
 local M = {}
 
+---The deferred start build `setup()` plans (a `vim.defer_fn` timer), kept so a
+---second `setup()` replaces it instead of planning one more, and so the test
+---bootstrap can call it off: specs that stub `cache.build_async` must not see
+---a build of the real roots land in the middle of a case two seconds in.
+---@type uv.uv_timer_t|nil
+local start_build = nil
+
+---Stop the deferred start build, if one is still waiting.
+---@private
+function M._stop_start_build()
+  if start_build then
+    pcall(start_build.stop, start_build)
+    if not start_build:is_closing() then pcall(start_build.close, start_build) end
+    start_build = nil
+  end
+end
+
 ---Initialise the truncated-path cache subsystem.
 ---Separated from `setup()` to keep each function single-purpose.
 ---@private
 ---@param config GopathOptions
 local function _setup_cache(config)
+  -- A start build an earlier setup() planned is for that configuration.
+  M._stop_start_build()
   local tcfg = config.truncated
   if not (tcfg and tcfg.enable) then return end
 
@@ -49,7 +68,8 @@ local function _setup_cache(config)
 
   -- Initial async build when the cache is missing or stale.
   if cache.needs_refresh(tcfg.max_cache_age or 3600) then
-    vim.defer_fn(function()
+    start_build = vim.defer_fn(function()
+      start_build = nil
       -- A lookup in the first two seconds may have started a build already
       -- (a rejected cache file). Not a failure: that build is this one.
       if cache.building() then return end
