@@ -4,6 +4,8 @@
 -- windows: new in the run, of one of the programs below, with the URL's host or the file's name in the title; then
 -- each is closed as its close button does (never a kill). Which program is the default depends on the machine, so the
 -- sheet allows several; on CI and off Windows it is a reported skip (testing.nvim, `window` step).
+-- A browser that already runs takes the URL as a tab of the user's own window, which the sheet must not close: then it
+-- is a reported skip (run it with every browser closed).
 -- The PDF point is not here: on the machine this was written on, .pdf is bound to a program that is not installed
 -- (nothing opens, by hand either).
 
@@ -17,6 +19,14 @@ return {
   feature = "gopath.external",
   title = "gopath.nvim: gF on a URL and on an image opens the browser and the image viewer of the machine",
   task = "gopath.nvim/abnahme-runde-gopath-nvim-im-echten-editor",
+  requires = {
+    {
+      -- Off Windows the `window` steps skip anyway.
+      lua = [[vim.fn.has("win32") == 0 or vim.trim(vim.fn.system({ "powershell", "-NoProfile", "-NonInteractive", "-Command",
+        "@(Get-Process chrome,msedge,firefox,brave,opera -ErrorAction SilentlyContinue | Where-Object MainWindowTitle).Count" })) == "0"]],
+      reason = "a browser is running: the URL would open as a tab of the user's window",
+    },
+  },
   steps = {
     {
       lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua")
