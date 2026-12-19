@@ -65,6 +65,16 @@ local function dispatch(mode, path)
     return
   end
 
+  -- `mode` comes from the user's config: only the two views are ever looked up in images.nvim, so a stray value
+  -- (`"setup"`, `"inline"`) can never call some other function of it with the path.
+  if mode ~= "show" and mode ~= "zen" then
+    LOG.warn(
+      "unknown external.images.default '" .. tostring(mode) .. "' -- opening in system app instead"
+    )
+    require("gopath.external").open(path)
+    return
+  end
+
   local ok, images = pcall(require, "images")
   local fn = ok and type(images) == "table" and images[mode] or nil
   if type(fn) ~= "function" then

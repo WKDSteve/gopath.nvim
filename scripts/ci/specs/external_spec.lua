@@ -620,6 +620,33 @@ return function(H)
   end)
 
   H.check(
+    "images.try_open: an unknown default never reaches other images.nvim functions",
+    function()
+      local stray, opener_calls = {}, {}
+      H.config_sandbox(function(c)
+        c.setup({ external = { images = { picker = false, default = "setup" } } })
+        H.with_modules({
+          images = {
+            show = function() end,
+            setup = function(p)
+              stray[#stray + 1] = p
+            end,
+          },
+          ["gopath.external"] = {
+            open = function(p)
+              opener_calls[#opener_calls + 1] = p
+            end,
+          },
+        }, function()
+          H.eq(images.try_open("/tmp/a.png"), true)
+        end)
+        H.same(stray, {}, "images.setup was not called with the path")
+        H.same(opener_calls, { "/tmp/a.png" }, "falls back to the system app")
+      end)
+    end
+  )
+
+  H.check(
     "images.try_open: a throwing images.nvim falls back to the system app and says so",
     function()
       local opener_calls = {}
