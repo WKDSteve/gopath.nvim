@@ -128,4 +128,5 @@ gopath.nvim is released under the [MIT License](https://opensource.org/licenses/
 - [images.nvim](https://github.com/WKDSteve/images.nvim): images.nvim writes the link of a pasted image in the environment spelling of gopath.nvim (`gopath.shorten_path`) when it is installed. ([picture](assets/graphs/pair/images.nvim--gopath.nvim.png))
 - [lsp.nvim](https://github.com/WKDSteve/lsp.nvim): lsp.nvim resolves an environment reference in a path to the real path with gopath.nvim (`gopath.resolve_text`). ([picture](assets/graphs/pair/lsp.nvim--gopath.nvim.png))
 - [pickers.nvim](https://github.com/WKDSteve/pickers.nvim): pickers.nvim shortens a path with gopath.nvim (`gopath.env_shorten`) when it inserts a link. ([picture](assets/graphs/pair/pickers.nvim--gopath.nvim.png))
+- [ui.nvim](https://github.com/WKDSteve/ui.nvim): The right-click menu of ui.nvim shows a Paths fly-out with the entries of gopath.nvim (`gopath.integrations.menu`) when it is installed. ([picture](assets/graphs/pair/ui.nvim--gopath.nvim.png))
 <!-- connections:end -->
