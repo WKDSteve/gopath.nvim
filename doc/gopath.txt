@@ -508,4 +508,15 @@ Multiple matches / wrong file: ~
   tailsearch.ask_on_ambiguous = true shows vim.ui.select
   Set tailsearch.roots explicitly to narrow the scope
 
+==============================================================================
+COMMAND TAGS                                             *gopath-command-tags*
+
+                                                           *:GopathToReposDir*
+:GopathToReposDir
+    Shorten repos-root paths to $VAR (:Gopath to-repos-dir).
+
+                                                            *:GopathToNvimDir*
+:GopathToNvimDir
+    Shorten config-dir paths to $VAR (:Gopath to-nvim-dir).
+
  vim:ft=help:tw=78:ts=8:norl:
