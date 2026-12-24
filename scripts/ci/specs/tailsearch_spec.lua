@@ -379,6 +379,30 @@ return function(H)
     end)
   end)
 
+  -- What the index names is checked on disk (without blocking) before it is an answer: real files, and a wait.
+  local base = H.tmpdir()
+  local X = H.write(base .. "/x/c.lua", { "" })
+  local YZ = H.write(base .. "/y/z/c.lua", { "" })
+
+  ---`TS.probe`, waited for. Returns what `on_done` got, and how often it was called.
+  ---@param raw string
+  ---@param opts table
+  ---@return table|nil result
+  ---@return string|nil reason
+  ---@return integer calls
+  local function probe(raw, opts)
+    local calls, res, why = 0, nil, nil
+    TS.probe(raw, opts, function(r, reason)
+      calls = calls + 1
+      res, why = r, reason
+    end)
+    H.wait(function()
+      return calls > 0
+    end)
+    vim.wait(20)
+    return res, why, calls
+  end
+
   -- ── resolve_async ──────────────────────────────────────────────────────────
 
   H.check("resolve_async: an empty tail answers immediately with nil", function()
@@ -393,7 +417,7 @@ return function(H)
   H.check("resolve_async: a cache hit skips the live search entirely", function()
     local started = false
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X } }),
       ["gopath.truncated.finder"] = {
         find_async = function()
           started = true
@@ -406,7 +430,11 @@ return function(H)
       end, function()
         error("on_live_start must not fire for a cache hit")
       end)
+      H.wait(function()
+        return got ~= nil
+      end)
       H.truthy(got, "answered")
+      H.eq(got.path, X)
       H.eq(got.confidence, 0.9, "the async path scores a single cache hit higher than the sync one")
       H.same(got.range, { line = 2, col = 1 })
     end)
@@ -490,75 +518,61 @@ return function(H)
   end)
 
   H.check("probe: a single cache hit is returned without asking the user", function()
-    H.with_modules(
-      { ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua" } }) },
-      function()
-        local got
-        TS.probe("c.lua:9", {}, function(r)
-          got = r
-        end)
-        H.truthy(got)
-        H.eq(got.path, "/x/c.lua")
-        H.eq(got.confidence, 0.85)
-        H.same(got.range, { line = 9, col = 1 }, "the :line suffix survives sanitisation")
-      end
-    )
+    H.with_modules({ ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X } }) }, function()
+      local got = probe("c.lua:9", {})
+      H.truthy(got)
+      H.eq(got.path, X)
+      H.eq(got.confidence, 0.85)
+      H.same(got.range, { line = 9, col = 1 }, "the :line suffix survives sanitisation")
+    end)
   end)
 
   H.check("probe: ambiguity with ask = false picks the shortest silently", function()
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua", "/y/z/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X, YZ } }),
       ["ui.kit"] = {
         select = function()
           error("ask = false must not open a picker")
         end,
       },
     }, function()
-      local got
-      TS.probe("c.lua", { ask = false }, function(r)
-        got = r
-      end)
-      H.eq(got.path, "/x/c.lua")
+      local got = probe("c.lua", { ask = false })
+      H.eq(got.path, X)
     end)
   end)
 
   H.check("probe: ambiguity with ask = true offers the matches and honours the choice", function()
     local shown
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua", "/y/z/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X, YZ } }),
       ["ui.kit"] = {
         select = function(spec)
           shown = spec
-          spec.on_select("/y/z/c.lua")
+          spec.on_select(YZ)
         end,
       },
     }, function()
-      local got
-      TS.probe("c.lua", { ask = true }, function(r)
-        got = r
-      end)
+      local got = probe("c.lua", { ask = true })
       H.truthy(shown, "the picker was opened")
-      H.same(shown.items, { "/x/c.lua", "/y/z/c.lua" })
+      H.same(shown.items, { X, YZ })
       H.match(shown.title, "multiple matches")
-      H.eq(got.path, "/y/z/c.lua", "the user's choice, not the shortest")
+      H.eq(got.path, YZ, "the user's choice, not the shortest")
       H.eq(got.confidence, 0.85)
     end)
   end)
 
   H.check("probe: without ui.nvim, ambiguity falls back to vim.ui.select (LUA-01)", function()
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua", "/y/z/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X, YZ } }),
       ["ui.kit"] = false,
     }, function()
       local got
-      local calls = H.with_ui_select("/y/z/c.lua", function()
-        TS.probe("c.lua", { ask = true }, function(r)
-          got = r
-        end)
+      local calls = H.with_ui_select(YZ, function()
+        got = probe("c.lua", { ask = true })
       end)
       H.eq(#calls, 1, "vim.ui.select was offered the matches")
-      H.same(calls[1].items, { "/x/c.lua", "/y/z/c.lua" })
-      H.eq(got.path, "/y/z/c.lua")
+      H.same(calls[1].items, { X, YZ })
+      H.eq(got.path, YZ)
       H.eq(got.confidence, 0.85)
     end)
   end)
@@ -566,15 +580,12 @@ return function(H)
   H.check("probe: dismissing the vim.ui.select fallback still calls back once, with nil", function()
     local calls = 0
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua", "/y/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X, YZ } }),
       ["ui.kit"] = false,
     }, function()
       local got, why = "unset", nil
       H.with_ui_select(nil, function()
-        TS.probe("c.lua", { ask = true }, function(r, reason)
-          calls = calls + 1
-          got, why = r, reason
-        end)
+        got, why, calls = probe("c.lua", { ask = true })
       end)
       H.is_nil(got)
       H.eq(why, "cancelled", "a dismissal is flagged, not 'nothing found'")
@@ -585,18 +596,15 @@ return function(H)
   H.check("probe: dismissing the picker still calls back exactly once, with nil", function()
     local calls = 0
     H.with_modules({
-      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { "/x/c.lua", "/y/c.lua" } }),
+      ["gopath.truncated.cache"] = fake_cache({ ["c.lua"] = { X, YZ } }),
       ["ui.kit"] = {
         select = function(spec)
           spec.on_cancel()
         end,
       },
     }, function()
-      local got, why = "unset", nil
-      TS.probe("c.lua", { ask = true }, function(r, reason)
-        calls = calls + 1
-        got, why = r, reason
-      end)
+      local got, why
+      got, why, calls = probe("c.lua", { ask = true })
       H.is_nil(got)
       H.eq(why, "cancelled", "a dismissal is flagged, not 'nothing found'")
     end)
@@ -607,7 +615,7 @@ return function(H)
     local shown
     H.with_modules({
       ["gopath.truncated.cache"] = fake_cache({
-        ["c.lua"] = { "/root/a/c.lua", "/elsewhere/c.lua" },
+        ["c.lua"] = { X, YZ },
       }),
       ["ui.kit"] = {
         select = function(spec)
@@ -616,10 +624,10 @@ return function(H)
         end,
       },
     }, function()
-      TS.probe("c.lua", { ask = true, roots = { "/root" } }, function() end)
+      probe("c.lua", { ask = true, roots = { base .. "/x" } })
     end)
-    H.eq(shown.format_item("/root/a/c.lua"), "./a/c.lua", "relative to the first root")
-    H.eq(shown.format_item("/elsewhere/c.lua"), "/elsewhere/c.lua", "outside it, shown in full")
+    H.eq(shown.format_item(X), "./c.lua", "relative to the first root")
+    H.eq(shown.format_item(YZ), YZ, "outside it, shown in full")
   end)
 
   H.check("probe: a cache miss goes to the live walker with the resolved roots", function()
@@ -633,10 +641,7 @@ return function(H)
         end,
       },
     }, function()
-      local got
-      TS.probe("c.lua", { roots = { "/given" }, limit = 5 }, function(r)
-        got = r
-      end)
+      local got = probe("c.lua", { roots = { "/given" }, limit = 5 })
       H.eq(seen.tail, "c.lua")
       H.same(seen.opts.roots, { "/given" })
       H.eq(seen.opts.limit, 5)
