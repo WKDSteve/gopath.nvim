@@ -30,7 +30,7 @@ end
 
 -- ── Sections ─────────────────────────────────────────────────────────────────
 
----Report the running Neovim version against the documented minimum (0.10).
+---Report the running Neovim version against the documented minimum (0.11).
 ---@internal
 local function check_neovim()
   start_s("Neovim version")
