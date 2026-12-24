@@ -384,6 +384,83 @@ return function(H)
     H.eq(spawned, 1, "only the web address")
   end)
 
+  H.check("a program named by the text of a buffer is asked about before it starts", function()
+    local dir = H.tmpdir and H.tmpdir() or vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    for _, name in ipairs({ "tool.exe", "notes.zip", "run.sh" }) do
+      vim.fn.writefile({ "x" }, dir .. "/" .. name)
+    end
+    local asked, opened, uis = {}, {}, { {} }
+    H.with_modules({
+      open = false,
+      ["lib.nvim.cross.open_default"] = function(target)
+        opened[#opened + 1] = target
+        return true
+      end,
+      ["lib.nvim.fs.open.is_program"] = {
+        link = function() end,
+        path = function(path)
+          return path:match("%.exe$") ~= nil or path:match("%.sh$") ~= nil
+        end,
+      },
+      ["lib.nvim.ui.dialog"] = {
+        yesno = function(question, _, cb, opts)
+          asked[#asked + 1] = { question = question, answer = cb, opts = opts }
+        end,
+      },
+    }, function()
+      H.with_field(vim.api, "nvim_list_uis", function()
+        return uis
+      end, function()
+        H.capture_notify(function()
+          local open = require("gopath.open").open
+          ---Open what the text `./<name>` in a file of `dir` resolves to.
+          local function open_link(name)
+            asked, opened = {}, {}
+            vim.cmd.edit({ vim.fn.fnameescape(dir .. "/page.md"), bang = true })
+            vim.api.nvim_buf_set_lines(0, 0, -1, false, { "./" .. name })
+            vim.api.nvim_win_set_cursor(0, { 1, 4 })
+            open(require("gopath.resolve").resolve_at_cursor(), "edit")
+          end
+
+          open_link("tool.exe")
+          H.eq(#asked, 1, "asked")
+          H.eq(#opened, 0, "nothing starts before the answer")
+          H.truthy(
+            asked[1].question:find(vim.fs.basename(dir) .. "[/\\]tool%.exe"),
+            "the full path is shown"
+          )
+          H.eq(asked[1].opts.unprompted, true, "keys typed before do not count")
+          asked[1].answer(false)
+          H.eq(#opened, 0, "no")
+          asked[1].answer(true)
+          H.eq(#opened, 1, "yes")
+
+          open_link("notes.zip")
+          H.eq(#asked, 0, "a file that is only shown is not asked about")
+          H.eq(#opened, 1)
+
+          open_link("run.sh")
+          H.eq(#asked + #opened, 0, "a script opens in the editor")
+          H.eq(vim.fs.basename(vim.api.nvim_buf_get_name(0)), "run.sh")
+
+          opened = {}
+          open({ path = dir .. "/tool.exe", exists = true, source = "alternate" }, "edit")
+          open({ path = "https://example.com/a.exe", exists = true, kind = "url" }, "edit")
+          H.eq(#asked, 0, "a picked alternate and a web address are not asked about")
+          H.eq(#opened, 2)
+
+          uis = {}
+          open_link("tool.exe")
+          H.eq(#asked + #opened, 0, "without a user interface it is refused")
+        end)
+      end)
+    end, { unload = { "gopath.external.helpers.opener" } })
+    H.fresh("gopath.external.helpers.opener")
+    vim.cmd.enew({ bang = true })
+    vim.fn.delete(dir, "rf")
+  end)
+
   H.check("opener: a vim.system that throws is reported, not propagated", function()
     H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
       local opener = require("gopath.external.helpers.opener")

@@ -146,7 +146,8 @@ function M.open(res, mode)
     -- Images likewise, when images.nvim is installed (and `external.images.optout` is off).
     if require("gopath.external.images").try_open(res.path) then return end
 
-    external.open(res.path)
+    -- an alternate was picked from a list by its name
+    external.open(res.path, { chosen = res.source == "alternate" })
     return
   end
 
