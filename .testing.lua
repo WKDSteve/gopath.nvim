@@ -92,6 +92,10 @@ return {
       platform = { "suite", "conformance" },
       -- `testing ci land`: a check branch ci/** runs the hosted legs, main moves to a commit only once it is green there
       land = true,
+      -- the job that moves `ci-verified` after a green push
+      publish = {
+        why = "images.nvim checks out gopath.nvim at ci-verified (its TESTS/resolve_spec.lua)",
+      },
     },
     steps = {
       ["workflow-in-sync"] = { preset = "workflow-in-sync" },
