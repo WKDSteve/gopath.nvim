@@ -103,7 +103,8 @@ M.DEFAULT_TLDS = {
 
 --- Characters that may appear inside a URL (RFC 3986 unreserved + reserved +
 --- percent-escapes). Whitespace, backtick and the angle/quote delimiters are
---- excluded so that `<https://x>` and `"https://x"` end at the right place.
+--- excluded so that `<https://x>` and `"https://x"` end at the right place
+--- (a `'` inside a URL: `is_url_apostrophe`).
 local URL_BODY = "[%w%-%._~:/%?#%[%]@!%$&%(%)%*%+,;=%%]"
 
 ---@type table<string, string>  closing bracket → matching opener
@@ -150,6 +151,23 @@ local function trim_trailing(url)
   return url
 end
 
+---Whether the `'` at `at` of `line` belongs to the URL around it (`https://x.org/wiki/Hobson's_choice`) and is no
+---quote: it stands in the path, the query or the fragment, that URL is not itself opened by a `'`, and more follows
+---than the `s` of a genitive (`https://x.org/a's page`).
+---@private
+---@param line string
+---@param at integer 1-based
+---@return boolean
+local function is_url_apostrophe(line, at)
+  local before = line:sub(1, at - 1):match("%S+$") or ""
+  local lead, url = before:match("^(.*)%f[%a](%a[%w+%-%.]*://[^/%?#]+[/%?#].*)$")
+  if not url or lead:sub(-1) == "'" then return false end
+  -- a URL that has ended before (`"https://x.org/a",'b'`)
+  if url:gsub(URL_BODY, ""):find("[^']") then return false end
+  local rest = line:sub(at + 1):match("^" .. URL_BODY .. "+") or ""
+  return rest:match("^%w") ~= nil and rest:match("^s[%.,;:!%?%)%]]*$") == nil
+end
+
 ---Widen from `col` over URL-legal characters to get the surrounding span.
 ---@private
 ---@param line string
@@ -158,14 +176,19 @@ end
 local function span_at(line, col)
   if not line or line == "" then return nil end
   col = math.max(1, math.min(col, #line))
-  if not line:sub(col, col):match(URL_BODY) then return nil end
+  ---@param at integer
+  local function in_url(at)
+    local char = line:sub(at, at)
+    return char:match(URL_BODY) ~= nil or (char == "'" and is_url_apostrophe(line, at))
+  end
+  if not in_url(col) then return nil end
 
   local s = col
-  while s > 1 and line:sub(s - 1, s - 1):match(URL_BODY) do
+  while s > 1 and in_url(s - 1) do
     s = s - 1
   end
   local e = col
-  while e < #line and line:sub(e + 1, e + 1):match(URL_BODY) do
+  while e < #line and in_url(e + 1) do
     e = e + 1
   end
   return s, e
