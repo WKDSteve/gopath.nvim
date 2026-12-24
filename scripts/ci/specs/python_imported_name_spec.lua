@@ -6,8 +6,9 @@
 return function(H)
   local ME = "app/inner/me.py"
 
-  ---Every row: the line, the text the cursor is on (its first letter), the file below the root that must answer.
-  ---@param cases { [1]: string, [2]: string, [3]: string }[]
+  ---Every row: the text, what the cursor is on (its first letter, in the last line that has it), the file below the
+  ---root that must answer, or false for no answer of the Python resolver.
+  ---@param cases { [1]: string, [2]: string, [3]: string|false }[]
   local function check(cases)
     local root = H.tmpdir()
     H.write(root .. "/pyproject.toml", { "" })
@@ -27,11 +28,22 @@ return function(H)
       H.write(root .. "/" .. file, { "" })
     end
     for _, case in ipairs(cases) do
-      local buf = H.line_at(case[1], case[2], { filetype = "python", name = root .. "/" .. ME })
-      local res = require("gopath.resolve").resolve_at_cursor({ order = { "builtin" } }) or {}
-      local path = (res.path or ""):gsub("\\", "/")
+      local lines = vim.split(case[1], "\n", { plain = true })
+      local buf = H.buf(lines, { filetype = "python", name = root .. "/" .. ME })
+      local row = #lines
+      while row > 1 and not lines[row]:find(case[2], 1, true) do
+        row = row - 1
+      end
+      H.cursor_on(row, case[2])
+      local res
+      if case[3] then
+        res = require("gopath.resolve").resolve_at_cursor({ order = { "builtin" } })
+      else
+        res = require("gopath.resolvers.python.import_path").resolve()
+      end
+      local path = res and res.path and res.path:gsub("\\", "/") or false
       vim.api.nvim_buf_delete(buf, { force = true })
-      H.eq(path, root .. "/" .. case[3], ("%s @ %s"):format(case[1], case[2]))
+      H.eq(path, case[3] and root .. "/" .. case[3], ("%s @ %s"):format(case[1], case[2]))
     end
   end
 
@@ -82,6 +94,42 @@ return function(H)
       { "from app import name", "name", "app/__init__.py" },
       { "from app import up", "app", "app/__init__.py" },
       { "from app.inner.plain import sub", "sub", "app/inner/plain.py" },
+    })
+  end)
+
+  H.check("python: the later lines of a list in brackets", function()
+    local list = table.concat({
+      "from . import (  # (what we need",
+      "    name,",
+      "    # a comment, with (brackets) = signs",
+      "",
+      "    mod as m,  # the module",
+      "    pack, größe,",
+      ")",
+    }, "\n")
+    check({
+      { list, "mod", "app/inner/mod.py" },
+      { list, "as m", "app/inner/mod.py" },
+      { list, "pack", "app/inner/pack/__init__.py" },
+      { list, "größe", "app/inner/größe.py" },
+      { list, "name", "app/inner/__init__.py" },
+      { "from .. import (up,\n  name)", "name", "app/__init__.py" },
+      { "from app import (\n  name,\n  up)", "up", "app/up.py" },
+      { "from app.inner.pack import (\n  sub\n)", "sub", "app/inner/pack/sub.py" },
+      { "from app.inner.plain import (\n  sub\n)", "sub", "app/inner/plain.py" },
+    })
+  end)
+
+  H.check("python: what only looks like such a list is none", function()
+    check({
+      { "from . import (\n  name,  # mod\n)", "mod", false },
+      { "from . import (name)\nmod", "mod", false },
+      { "from . import (\n  name,\n)\nmod", "mod", false },
+      { "from . import (\n  name) + mod", "mod", false },
+      { "from . import name\nmod", "mod", false },
+      { "from . import (\nx = 1\nmod", "mod", false },
+      { "from . import (\n" .. ("  name,\n"):rep(150) .. "  mod", "mod", "app/inner/mod.py" },
+      { "from . import (\n" .. ("  name,\n"):rep(300) .. "  mod", "mod", false },
     })
   end)
 end
