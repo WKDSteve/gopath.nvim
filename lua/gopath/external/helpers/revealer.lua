@@ -68,7 +68,8 @@ local function minimal_fallback_reveal(path)
       end
       return ok
     end
-    cmd = { "explorer.exe", (vim.fn.fnamemodify(path, ":h"):gsub("/", "\\")) }
+    local folder = vim.fn.isdirectory(path) == 1 and path or vim.fn.fnamemodify(path, ":h")
+    cmd = require("gopath.external.helpers.rundll32").argv(folder)
   else
     LOG.error("Unsupported operating system for file-manager reveal")
     return false

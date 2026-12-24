@@ -7,7 +7,7 @@
 -- NOTHING IS SPAWNED HERE. The opener's `vim.system` and the revealer's
 -- `vim.fn.jobstart` are replaced for the duration of each check and the argv
 -- they *would* have used is asserted instead — including the Windows-only
--- detail that `explorer.exe` gets backslashes and that `/select,` and the path
+-- detail that `rundll32.exe` gets backslashes and that `/select,` and the path
 -- must stay one argument.
 
 ---@param H table
@@ -118,7 +118,7 @@ return function(H)
     elseif vim.fn.has("unix") == 1 then
       return { "xdg-open", path }
     end
-    return { "explorer.exe", (path:gsub("/", "\\")) }
+    return require("gopath.external.helpers.rundll32").argv(path)
   end
 
   H.check("opener: open.nvim takes precedence and gets a 'path=' argument", function()
@@ -284,7 +284,7 @@ return function(H)
   end)
 
   if vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1 then
-    H.check("opener (Windows): explorer.exe receives a backslash path, not a mixed one", function()
+    H.check("opener (Windows): rundll32.exe receives a backslash path, not a mixed one", function()
       local argv
       H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
         local opener = require("gopath.external.helpers.opener")
@@ -294,33 +294,57 @@ return function(H)
         end, function()
           opener.open_with_system("C:/Users/me/My Docs/a & b.pdf")
         end)
-        H.eq(argv[1], "explorer.exe", "not 'cmd /c start', which would split on the '&'")
-        H.eq(argv[2], [[C:\Users\me\My Docs\a & b.pdf]], "one argument, native separators")
+        H.match(argv[1], "rundll32%.exe$", "not 'cmd /c start', which would split on the '&'")
+        H.eq(argv[3], [[C:\Users\me\My Docs\a & b.pdf]], "one argument, native separators")
       end, { unload = { "gopath.external.helpers.opener" } })
       H.fresh("gopath.external.helpers.opener")
     end)
   end
 
-  H.check("opener (Windows): the minimal opener starts explorer.exe with the path alone", function()
-    local argv
-    H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
-      local opener = require("gopath.external.helpers.opener")
-      local real_has = vim.fn.has
-      H.with_field(vim.fn, "has", function(feature)
-        if feature == "win32" or feature == "win64" then return 1 end
-        if feature == "unix" or feature == "mac" or feature == "macunix" then return 0 end
-        return real_has(feature)
-      end, function()
-        H.with_field(vim, "system", function(cmd)
-          argv = cmd
-          return { pid = 1 }
+  H.check(
+    "opener (Windows): the minimal opener hands the target to rundll32.exe as one argument",
+    function()
+      local got = {}
+      H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
+        local opener = require("gopath.external.helpers.opener")
+        local real_has = vim.fn.has
+        H.with_field(vim.fn, "has", function(feature)
+          if feature == "win32" or feature == "win64" then return 1 end
+          if feature == "unix" or feature == "mac" or feature == "macunix" then return 0 end
+          return real_has(feature)
         end, function()
-          opener.open_with_system("C:/a/b/c.pdf")
+          H.with_field(vim, "system", function(cmd)
+            got[#got + 1] = cmd
+            return { pid = 1 }
+          end, function()
+            H.with_field(vim.env, "SystemRoot", "D:/Win", function()
+              opener.open_with_system("C:/a,b/c.pdf")
+              opener.open_with_system("https://example.com/a,b?x=1&y=/z")
+            end)
+          end)
         end)
+      end, { unload = { "gopath.external.helpers.opener" } })
+      H.fresh("gopath.external.helpers.opener")
+      local program, handler = [[D:\Win\System32\rundll32.exe]], "url.dll,FileProtocolHandler"
+      H.same(got, {
+        { program, handler, [[C:\a,b\c.pdf]] },
+        { program, handler, "https://example.com/a,b?x=1&y=/z" },
+      })
+    end
+  )
+
+  H.check("rundll32: the program by its full path, a folder without its last separator", function()
+    local argv = require("gopath.external.helpers.rundll32").argv
+    H.with_field(vim.env, "SystemRoot", nil, function()
+      H.with_field(vim.env, "windir", [[E:\W\]], function()
+        H.eq(argv("C:/a")[1], [[E:\W\System32\rundll32.exe]], "windir is second")
       end)
-    end, { unload = { "gopath.external.helpers.opener" } })
-    H.fresh("gopath.external.helpers.opener")
-    H.same(argv, { "explorer.exe", [[C:\a\b\c.pdf]] })
+      H.with_field(vim.env, "windir", nil, function()
+        H.eq(argv("C:/a")[1], "rundll32.exe", "neither: the bare name")
+      end)
+    end)
+    H.eq(argv("C:/a b/")[3], [[C:\a b]])
+    H.eq(argv("C:/")[3], [[C:\]], "a drive root keeps it")
   end)
 
   H.check(
@@ -497,7 +521,7 @@ return function(H)
     elseif vim.fn.has("unix") == 1 then
       return { "xdg-open", vim.fn.fnamemodify(path, ":h") }
     end
-    return { "explorer.exe", (vim.fn.fnamemodify(path, ":h"):gsub("/", "\\")) }
+    return require("gopath.external.helpers.rundll32").argv(vim.fn.fnamemodify(path, ":h"))
   end
 
   ---Replace `vim.fn.jobstart` while `fn` runs; returns the argv it saw.
@@ -615,7 +639,8 @@ return function(H)
         local argv = with_jobstart(3, function()
           H.eq(revealer.reveal("C:/a, b/c.txt"), true)
         end)
-        H.same(argv, { "explorer.exe", [[C:\a, b]] })
+        H.match((argv or {})[1] or "", "rundll32%.exe$")
+        H.same(vim.list_slice(argv or {}, 2), { "url.dll,FileProtocolHandler", [[C:\a, b]] })
       end)
     end
   )
