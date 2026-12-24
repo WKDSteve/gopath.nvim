@@ -58,6 +58,7 @@ function M.open(res, opts)
 
   -- Last resort: search the help index (without UI spam)
   local needle = cands[1] or "help"
+  local before = vim.fn.getqflist({ id = 0 }).id
   pcall(function()
     vim.cmd("silent! helpgrep " .. vim.fn.escape(needle, " "))
   end)
@@ -76,6 +77,13 @@ function M.open(res, opts)
   -- actually is (LLS-31: a silent fallback here is indistinguishable from
   -- "found it"). Warn, not error: this is the resolver giving up gracefully,
   -- not a crash, and the user still ends up somewhere useful.
+  -- the empty answer of :helpgrep is a list of its own, in front of the one the user had
+  if before ~= 0 and vim.fn.getqflist({ id = 0 }).id ~= before then
+    pcall(function()
+      vim.cmd("silent colder")
+    end)
+  end
+
   require("gopath.util.log").warn(
     ("no help found for %q -- showing the general Neovim API index instead"):format(needle)
   )
