@@ -54,13 +54,13 @@ end
 ---The byte column (0-based) of an LSP position, whose `character` counts in the encoding of the server.
 ---@internal
 ---@param client_id integer
----@param uri string
+---@param path string
 ---@param pos { line: integer, character: integer }
 ---@return integer
-local function byte_col(client_id, uri, pos)
+local function byte_col(client_id, path, pos)
   local client = pos.character > 0 and vim.lsp.get_client_by_id(client_id)
   if not client or client.offset_encoding == "utf-8" then return pos.character end
-  local lines = require("gopath.util.file_lines").read(vim.uri_to_fname(uri), pos.line + 1)
+  local lines = require("gopath.util.file_lines").read(path, pos.line + 1)
   local line = lines and lines[pos.line + 1]
   if not line then return pos.character end
   return vim.str_byteindex(line, client.offset_encoding or "utf-16", pos.character, false)
@@ -100,14 +100,12 @@ function M.definition_at_cursor(timeout_ms)
         -- whole response down with it. Same reasoning one level deeper for
         -- `rng.start` (LUA-16).
         if present(uri, "string") and present(rng, "table") and has_start_position(rng) then
-          -- GopathResult.path is forward-slash canonical across the pipeline; uri_to_fname
-          -- spells a Windows path with backslashes (and the drive as the server sent it).
-          local p = CROSS.to_forward(vim.uri_to_fname(uri))
+          local p = CROSS.uri_to_path(uri)
 
           -- LSP ranges are 0-indexed, convert to 1-indexed
           local normalized = LOC.normalize_range({
             line = rng.start.line + 1,
-            col = byte_col(client_id, uri, rng.start) + 1,
+            col = byte_col(client_id, p, rng.start) + 1,
           })
 
           out[#out + 1] = {

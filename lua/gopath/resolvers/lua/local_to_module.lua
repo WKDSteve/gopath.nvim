@@ -13,8 +13,8 @@ function M.enhance_lsp_result(lsp_result)
   if not lsp_result or not lsp_result.path or not lsp_result.range then return nil end
 
   -- Read the file at LSP result location. The path comes straight out of a
-  -- decoded LSP response (vim.uri_to_fname), which throws E484 for a URI
-  -- that does not name a readable file -- an unsaved buffer, a non-file
+  -- decoded LSP response, and `readfile` throws E484 for one that does not
+  -- name a readable file -- an unsaved buffer, a non-file
   -- scheme, or a file deleted since the server indexed it.
   local lines = require("gopath.util.file_lines").read(lsp_result.path)
   if not lines or #lines == 0 then return nil end
