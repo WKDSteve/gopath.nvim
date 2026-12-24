@@ -5,9 +5,11 @@
 ---   • `import foo.bar`                → foo/bar.py or foo/bar/__init__.py
 ---   • `import foo.bar as b`           → foo/bar.py
 ---   • `from foo.bar import baz`       → foo/bar.py  (or foo/bar/baz.py if baz is a submodule)
----   • `from . import x` / `from .foo` → relative to the current package; with the cursor on `x`,
----                                 x.py (or x/__init__.py) when there is such a module
+---   • `from . import x` / `from .foo` → relative to the current package
 ---   • `from ..pkg import y`           → parent-package relative
+---
+--- With the cursor on a name imported from a package, the module of that name in it (x.py or
+--- x/__init__.py) wins over the package's own __init__.py.
 ---
 --- Resolution is rooted at the project root (nearest pyproject.toml / setup.py /
 --- setup.cfg / .git) and additionally tried relative to the current file's
@@ -34,6 +36,18 @@ local function dotted_to_candidates(root, dotted)
   }
 end
 
+---The module `name` of the package in `package_dir`. A name imported from a package may be a module of it; one imported
+---from a plain foo.py is not.
+---@internal
+---@param abs string|nil  File of the module that is imported from
+---@param package_dir string
+---@param name string|nil  Imported name under the cursor
+---@return string|nil
+local function submodule(abs, package_dir, name)
+  if not name or (abs and vim.fs.basename(abs) ~= "__init__.py") then return nil end
+  return H.first_existing(dotted_to_candidates(package_dir, name))
+end
+
 ---Resolve a relative import like `.foo`, `..bar.baz` against the current package.
 ---@internal
 ---@param dots string  Leading dots ("." or ".." …)
@@ -57,11 +71,7 @@ local function resolve_relative(dots, tail, name)
     package_dir = dir
   end
 
-  -- A name imported from a package may be a module of it; one imported from a plain foo.py is not.
-  if name and (not abs or vim.fs.basename(abs) == "__init__.py") then
-    return H.first_existing(dotted_to_candidates(package_dir, name)) or abs
-  end
-  return abs
+  return submodule(abs, package_dir, name) or abs
 end
 
 ---The name in the list of `from … import a, b as c` that the cursor is on: `b` for each part of `b as c`.
@@ -116,10 +126,12 @@ end
 ---@param root string
 ---@param dotted string
 ---@param imported string|nil
+---@param name string|nil  Imported name under the cursor
 ---@return string|nil abs
-local function resolve_under(root, dotted, imported)
-  -- 1. The module itself: foo/bar.py or foo/bar/__init__.py
+local function resolve_under(root, dotted, imported, name)
+  -- 1. The module itself: foo/bar.py or foo/bar/__init__.py; of a package the module under the cursor
   local abs = H.first_existing(dotted_to_candidates(root, dotted))
+  abs = submodule(abs, PATH.join(root, (dotted:gsub("%.", "/"))), name) or abs
   if abs then return abs end
 
   -- 2. `from foo.bar import baz` where baz is a submodule: foo/bar/baz.py
@@ -137,16 +149,17 @@ function M.resolve()
   local dotted, rel_dots, imported = parse_import(line)
   if not dotted and not rel_dots then return nil end
 
+  local name = imported_name_at(line, H.cursor_col())
   local abs
   if rel_dots then
-    abs = resolve_relative(rel_dots, dotted, imported_name_at(line, H.cursor_col()))
+    abs = resolve_relative(rel_dots, dotted, name)
   elseif dotted then
     -- `elseif dotted` rather than `else`: the guard above already rules out
     -- "neither", so this is the same branch, said in a way that carries.
     -- Try project root first, then current-file dir as a fallback.
     local root = H.find_root(PY_ROOT_MARKERS) or H.current_file_dir()
-    abs = resolve_under(root, dotted, imported)
-    if not abs then abs = resolve_under(H.current_file_dir(), dotted, imported) end
+    abs = resolve_under(root, dotted, imported, name)
+    if not abs then abs = resolve_under(H.current_file_dir(), dotted, imported, name) end
   end
 
   if not abs then return nil end

@@ -189,7 +189,7 @@ and the 8 in `headless_tests.lua`.
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
 | `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk and the `fd`/`rg` argv) |
 | `lang_resolvers_spec` | `resolvers/common/lang_helper.lua` and all eight language resolvers — python, go, rust, c/cpp, javascript/typescript, csharp, zig, java — each against a real miniature project |
-| `python_relative_name_spec` | `from . import x` with the cursor on `x`: the module x, or the package when x is only a name in it |
+| `python_imported_name_spec` | `from . import x` and `from pkg import x` with the cursor on `x`: the module x, or the package when x is only a name in it |
 | `common_resolvers_spec` | `resolvers/common/`: the extractor (terminators, boundary expansion, dedup, all three find algorithms), `linepath.lua`, `filetoken.lua`, `env_path.lua`, `help.lua` |
 | `providers_spec` | `providers/token.lua`, `providers/builtin.lua`, `providers/treesitter.lua`, `providers/lsp.lua` |
 | `lua_resolvers_spec` | `resolvers/lua/`: `require_path`, `binding_index`, `alias_index` (including the per-buffer cache and its invalidation), `chain`, `identifier_locator`, `local_to_module`, `ts_lua_ast` |
