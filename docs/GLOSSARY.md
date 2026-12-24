@@ -54,5 +54,5 @@ more. How a jump is put together is in [resolution.md](resolution.md).
 | --- | --- | --- |
 | **fd / rg** | Optional. They speed up resolving a truncated path; without them gopath walks the directories itself. | [installation.md](installation.md#requirements) |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
-| **ui.nvim** | Optional here: its `ui.kit` draws the pickers for alternates and external files and the prompt for a directory; without it `vim.ui.select` is used. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
+| **ui.nvim** | Optional here: its `ui.kit` draws the pickers and the prompts for creating a missing target; without it `vim.ui.select` and `vim.ui.input` are used. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
