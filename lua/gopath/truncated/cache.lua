@@ -207,12 +207,7 @@ end
 ---@type boolean
 local cap_warned = false
 
----A path as `search` compares it.
----@param path string
----@return string
-local function normalized(path)
-  return (path:gsub("\\", "/"):lower())
-end
+local normalized = require("gopath.truncated.index_file").normalized
 
 ---Rebuild the `norm` mirror of `state.paths`.
 ---@internal
@@ -834,9 +829,48 @@ function M.abort_save()
   saving, cancel_write = false, nil
 end
 
+---What is in `list` of an index file that is a string; the file is not trusted.
+---@param list any
+---@return string[]
+local function strings(list)
+  local out = {}
+  for _, v in ipairs(type(list) == "table" and list or {}) do
+    if type(v) == "string" then out[#out + 1] = v end
+  end
+  return out
+end
+
+---Take the index that was read from `config.cache_file` into use.
+---
+---PERF-46: the cache key must include every parameter that changes the result. `config.cache_file`'s name already
+---encodes a hash of scan_roots, but a hash collision or a hand-copied/corrupted file could still land here with a
+---mismatching set -- reject it rather than populate `state` with another project's file list.
+---@param data table The fields of the file; possibly stale, or of an incompatible version, so each one is checked
+---@param paths string[]
+---@param norm string[]
+---@param size integer|nil
+---@param mtime integer|nil
+---@return boolean ok false when it is the index of other roots
+local function adopt(data, paths, norm, size, mtime)
+  local roots = cache_key(config.scan_roots or {}, config.excluded_paths)
+  if cache_key(strings(data.scan_roots), strings(data.excluded_paths)) ~= roots then
+    state.unusable = true
+    return false
+  end
+  state.paths, state.norm = paths, norm
+  state.last_built = (type(data.last_built) == "number") and data.last_built or nil
+  -- an unchanged index is not rewritten (`_save_to_disk`): the age of the file says when it was last confirmed
+  if mtime and (not state.last_built or mtime > state.last_built) then state.last_built = mtime end
+  state.unusable, state.rebuild_asked = false, false
+  -- what is on disk now: a build that finds the same tree only touches the file (`_save_to_disk`)
+  state.saved = { file = config.cache_file, roots = roots, paths = paths, size = size }
+  return true
+end
+
 ---Load cache from disk
 ---Called by the first `search` of a session (and by the info/health views) to
----restore the previous session's cache; `setup()` does not call it.
+---restore the previous session's cache; `setup()` does not call it. The editor
+---waits for it (40 ms at 22,000 paths); whoever can go on later uses `ready`.
 ---@return boolean success True if cache was loaded
 function M.load_from_disk()
   if not require("lib.nvim.fs.is_readable_file")(config.cache_file) then
@@ -852,62 +886,54 @@ function M.load_from_disk()
     return false
   end
 
-  -- PERF-46: the cache key must include every parameter that changes the
-  -- result. `config.cache_file`'s name already encodes a hash of scan_roots,
-  -- but a hash collision or a hand-copied/corrupted file could still land
-  -- here with a mismatching set -- reject it rather than populate `state`
-  -- with another project's file list.
-  local persisted_roots = {}
-  if type(data.scan_roots) == "table" then
-    for _, r in ipairs(data.scan_roots) do
-      if type(r) == "string" then persisted_roots[#persisted_roots + 1] = r end
-    end
+  local paths = strings(data.paths)
+  local norm = {}
+  for i = 1, #paths do
+    norm[i] = normalized(paths[i])
   end
-  local persisted_excluded = {}
-  if type(data.excluded_paths) == "table" then
-    for _, e in ipairs(data.excluded_paths) do
-      if type(e) == "string" then persisted_excluded[#persisted_excluded + 1] = e end
-    end
-  end
-  if
-    cache_key(persisted_roots, persisted_excluded)
-    ~= cache_key(config.scan_roots, config.excluded_paths)
-  then
-    state.unusable = true
-    return false
-  end
-
-  -- This file is a persisted snapshot (our own, but possibly stale, from a
-  -- crashed/interrupted write, or from an older/incompatible plugin version)
-  -- — treat it as untrusted and revalidate every field rather than assigning
-  -- it straight into live state. An unvalidated `data.paths` (wrong type, or
-  -- containing non-string entries) would otherwise blow up later in
-  -- `reindex`/`M.search`, which call `:gsub`/`:sub` on each entry assuming it
-  -- is a string.
-  local paths = {}
-  if type(data.paths) == "table" then
-    for _, p in ipairs(data.paths) do
-      if type(p) == "string" then paths[#paths + 1] = p end
-    end
-  end
-  state.paths = paths
-  state.last_built = (type(data.last_built) == "number") and data.last_built or nil
-  -- an unchanged index is not rewritten (`_save_to_disk`): the age of the file says when it was last confirmed
   local st = uv.fs_stat(config.cache_file)
-  if st and st.mtime and (not state.last_built or st.mtime.sec > state.last_built) then
-    state.last_built = st.mtime.sec
-  end
-  state.unusable, state.rebuild_asked = false, false
-  -- what is on disk now: a build that finds the same tree only touches the file (`_save_to_disk`)
-  state.saved = {
-    file = config.cache_file,
-    roots = cache_key(config.scan_roots or {}, config.excluded_paths),
-    paths = paths,
-    size = st and st.size,
-  }
-  reindex()
+  return adopt(data, paths, norm, st and st.size, st and st.mtime and st.mtime.sec)
+end
 
-  return true
+---Whether a lookup now would have to read the index from disk first.
+---@return boolean
+local function needs_load()
+  return #state.paths == 0
+    and not state.building
+    and not state.unusable
+    and uv.fs_stat(config.cache_file) ~= nil
+end
+
+---Who waits for the load that runs, if any.
+---@type (fun())[]|nil
+local waiting = nil
+
+---Read the index in pieces, the editor stays usable, then call `callback`; one read at a time.
+---@param callback fun()
+---@return nil
+local function load_async(callback)
+  if waiting then
+    waiting[#waiting + 1] = callback
+    return
+  end
+  waiting = { callback }
+  local file, before = config.cache_file, state.paths
+  require("gopath.truncated.index_file").read(file, function(index, err)
+    -- Other roots since (setup, add_root), or a list from elsewhere (a finished build, `load_from_disk`): both newer.
+    if config.cache_file == file and state.paths == before then
+      if index then
+        adopt(index.data, index.paths, index.norm, index.size, index.mtime)
+      elseif err then
+        LOG.warn("Failed to parse cache file: " .. err)
+        state.unusable = true
+      end
+    end
+    local callbacks = waiting or {}
+    waiting = nil
+    for _, cb in ipairs(callbacks) do
+      cb()
+    end
+  end)
 end
 
 ---Whether the cache is switched on in the configuration. `tailsearch` asks
@@ -921,6 +947,76 @@ local function cache_enabled()
   return not (type(t) == "table" and t.enable == false)
 end
 
+---Start the one rebuild that a rejected cache file asks for.
+---
+---Whoever read it first may have rejected it (`:checkhealth`, `:Gopath cache
+---info`): since `setup()` never read it, nothing else has noticed it is
+---useless -- its fresh mtime told `needs_refresh` it was fine. One rebuild per
+---verdict, and only for a cache that has roots to scan
+---(`truncated.enable = false` never configured any).
+---@return nil
+local function rebuild_unusable()
+  if
+    #state.paths == 0
+    and state.unusable
+    and not state.building
+    and not state.rebuild_asked
+    and #config.scan_roots > 0
+    and cache_enabled()
+  then
+    state.rebuild_asked = true
+    vim.schedule(function()
+      if not state.building then M.build_async(function() end) end
+    end)
+  end
+end
+
+---Call `callback` when `search` can answer without reading the index from disk: at once, or after a load that leaves
+---the editor usable.
+---@param callback fun()
+---@return nil
+function M.ready(callback)
+  local file = config.cache_file
+  if not needs_load() then
+    rebuild_unusable()
+    return callback()
+  end
+  load_async(function()
+    rebuild_unusable()
+    -- setup() with other roots meanwhile: theirs is a file of its own
+    if config.cache_file ~= file then return M.ready(callback) end
+    callback()
+  end)
+end
+
+---The lookups of the running `deferred` that had no index to ask yet.
+---@type { missed: boolean }|nil
+local deferring = nil
+
+---Run `fn` without reading the index from disk: a lookup that needs it finds nothing, and `missed` is true. The caller
+---then asks again after `ready`. Without this, `search` reads the file while the editor waits, which is what a caller
+---needs that has to answer at once.
+---@generic T
+---@param fn fun(): T, any
+---@return boolean missed The answer of `fn` is not to be trusted
+---@return T|nil result
+---@return any err
+function M.deferred(fn)
+  local outer = deferring
+  local mine = { missed = false }
+  deferring = mine
+  local ok, result, err = pcall(fn)
+  deferring = outer
+  if not ok then error(result, 0) end
+  return mine.missed, result, err
+end
+
+---Whether a lookup of the running `deferred` had no index: what comes after it need not run.
+---@return boolean
+function M.missed()
+  return deferring ~= nil and deferring.missed
+end
+
 ---Search in-memory cache for matching paths
 ---This is the fast path (< 10ms for 10,000 entries)
 ---
@@ -932,26 +1028,15 @@ end
 ---@return string[] matches List of matching absolute paths
 function M.search(tail)
   if #state.paths == 0 and not state.building then
+    if deferring and needs_load() then
+      deferring.missed = true
+      return {}
+    end
     -- Try to load from disk (might be from previous session). A file already
     -- rejected is not read again on every lookup -- `tailsearch` asks up to
     -- six suffixes per resolve.
     if not state.unusable then M.load_from_disk() end
-    -- Rejected, here or by whoever read it first (`:checkhealth`, `:Gopath
-    -- cache info`): since `setup()` never read it, nothing else has noticed
-    -- it is useless -- its fresh mtime told `needs_refresh` it was fine. One
-    -- rebuild per verdict, and only for a cache that has roots to scan
-    -- (`truncated.enable = false` never configured any).
-    if
-      state.unusable
-      and not state.rebuild_asked
-      and #config.scan_roots > 0
-      and cache_enabled()
-    then
-      state.rebuild_asked = true
-      vim.schedule(function()
-        if not state.building then M.build_async(function() end) end
-      end)
-    end
+    rebuild_unusable()
   end
 
   if #state.paths == 0 then

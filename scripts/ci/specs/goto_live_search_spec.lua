@@ -24,11 +24,9 @@ return function(H)
     H.config_sandbox(function(c)
       c.setup({ alternate = { enable = false }, tailsearch = { roots = { root } } })
       H.with_modules({
-        ["gopath.truncated.cache"] = {
-          search = function(suffix)
-            return (index or {})[suffix] or {}
-          end,
-        },
+        ["gopath.truncated.cache"] = H.fake_index(function(suffix)
+          return (index or {})[suffix] or {}
+        end),
         ["gopath.create"] = {
           offer = function(res)
             offered = res.path

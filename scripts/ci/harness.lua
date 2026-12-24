@@ -397,6 +397,24 @@ function H.config_sandbox(fn)
   if not ok then error(err, 0) end
 end
 
+---A stand-in for `gopath.truncated.cache` with its index in memory: `search` answers.
+---@param search fun(tail: string): string[]
+---@return table
+function H.fake_index(search)
+  return {
+    search = search,
+    ready = function(callback)
+      callback()
+    end,
+    deferred = function(fn)
+      return false, fn()
+    end,
+    missed = function()
+      return false
+    end,
+  }
+end
+
 ---Drive the event loop until `predicate` returns true or `timeout_ms` elapses.
 ---Used for the libuv-based async walks, which finish on later loop ticks.
 ---@param predicate fun(): boolean
