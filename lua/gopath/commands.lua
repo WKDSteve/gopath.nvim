@@ -91,6 +91,14 @@ function M.goto_at_cursor(kind)
   kind = kind or "edit"
   local res, err = RESOLVE.resolve_at_cursor({})
 
+  -- A folder is a target of the file manager only, and it is there: no search for a file of that name.
+  if kind == "explorer" then
+    local folder, whole = require("gopath.resolvers.common.filetoken").folder()
+    if folder and (whole or not res or res.exists == false) then
+      return open_for_kind(folder, kind)
+    end
+  end
+
   -- A task id that names several tasks (open and finished, or in two vaults):
   -- ask, and open the one picked. A dismissed picker opens nothing.
   if res and res.alternatives and #res.alternatives > 1 then
