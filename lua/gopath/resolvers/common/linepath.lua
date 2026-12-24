@@ -162,7 +162,8 @@ function M.resolve(text, opts)
         line = lineno,
         col = col,
       })
-      if res then
+      -- the index is up to one refresh old: a file that is gone is left to the live search
+      if res and uv.fs_stat(res.path) then
         res.source = "linepath-tail"
         res.confidence = res.confidence * 0.95 -- slight discount vs direct hit
         return res

@@ -186,7 +186,8 @@ function M.resolve()
           col = parsed.col,
           max_components = cfg.tailsearch.max_components or 6,
         })
-        if res then return res end
+        -- the index is up to one refresh old: a file that is gone is left to the live search
+        if res and U.exists(res.path) then return res end
       end
     end
   end
