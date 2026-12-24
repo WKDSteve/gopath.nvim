@@ -155,7 +155,7 @@ function M.resolve(text, opts)
     -- 3) Suffix search via cache only (instant, non-blocking). The live
     --    filesystem walk is deferred to the async command layer to keep the
     --    resolve pipeline from freezing the UI on large trees.
-    local tail = path:gsub("\\", "/"):gsub("[\"'" .. "`]+", ""):gsub("^%.*%/*", "")
+    local tail = path:gsub("\\", "/"):gsub("[\"'" .. "`]+", ""):gsub("^%.%.+/*", ""):gsub("^%./+", ""):gsub("^/+", "")
     if tail ~= "" then
       local res = TS.resolve_cached(tail, {
         max_components = max_comp,
