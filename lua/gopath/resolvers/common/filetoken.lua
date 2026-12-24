@@ -122,33 +122,42 @@ end
 local ENCLOSED =
   { '()"([^"]+)"()', "()'([^']+)'()", "()`([^`]+)`()", "()(%b())()", "()<([^<>]+)>()" }
 
----The file names with a blank that the cursor is in: `"docs/my notes.md"`, `[text](docs/my notes.md)`. The token ends at
----the blank, so only what encloses a name says where it begins. An extension at its end is asked for.
+---The file names under the cursor that the token cuts, whole:
+---  * with a blank, `"docs/my notes.md"`, `[text](docs/my notes.md)`: only what encloses the name says where it begins.
+---    An extension at its end is asked for.
+---  * with a `$`, `$types.ts`, `src/$gen/x.lua`. The token leaves it out, since `$lib/x.ts` is often an alias for
+---    `lib/x.ts`: the name with the `$` comes first, the token after it.
 ---@internal
 ---@return GopathWrittenPath[]
 local function literal_names()
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
   local out = {}
+  ---@param loc { path: string, line: integer|nil, col: integer|nil }
+  local function add(loc)
+    if loc.path:find("://", 1, true) then return end
+    out[#out + 1] = {
+      path = CROSS.to_forward(loc.path),
+      line = loc.line,
+      col = loc.col,
+      literal = true,
+    }
+  end
+
   for _, pattern in ipairs(ENCLOSED) do
     for from, text, to in line:gmatch(pattern) do
       if col >= from and col < to then
-        text = vim.trim((text:gsub("^%((.*)%)$", "%1")))
-        local loc = LOC.parse_location(text)
-        if
-          loc.path:find("%s")
-          and loc.path:find("%.%w+$")
-          and not loc.path:find("://", 1, true)
-        then
-          out[#out + 1] = {
-            path = CROSS.to_forward(loc.path),
-            line = loc.line,
-            col = loc.col,
-            literal = true,
-          }
-        end
+        local loc = LOC.parse_location(vim.trim((text:gsub("^%((.*)%)$", "%1"))))
+        if loc.path:find("%s") and loc.path:find("%.%w+$") then add(loc) end
       end
     end
+  end
+
+  local token = require("gopath.providers.token").extract_at_cursor("$")
+  if token and token:find("$", 1, true) then
+    local loc = LOC.parse_location((token:gsub("[%.,;:]+$", "")))
+    -- `$obj.field` is as little a path as `obj.field`
+    if looks_like_path((loc.path:gsub("%$", ""))) then add(loc) end
   end
   return out
 end
@@ -177,7 +186,7 @@ local function find_literal(names)
   return nil
 end
 
----The paths under the cursor as the text has them, for a search: the names with a blank, then the token. An absolute
+---The paths under the cursor as the text has them, for a search: the names the token cuts, then the token. An absolute
 ---path is not among them, it is where it says or nowhere.
 ---@return GopathWrittenPath[]
 function M.written()

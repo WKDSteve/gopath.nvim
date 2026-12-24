@@ -93,6 +93,33 @@ return function(H)
     H.eq((gf(root, "[a](my own.md)", "own")), "notes/my own.md", "beside the buffer")
   end)
 
+  H.check("gF: a dollar belongs to the name, wherever the cursor is in it", function()
+    local root = tree({
+      "deep/$types.ts",
+      "deep/docs/$HOME.md",
+      "deep/src/$gen/x.lua",
+      "deep/lib/alias.ts",
+      "deep/other/types.ts",
+    })
+    H.eq((gf(root, "$types.ts", "types")), "deep/$types.ts", "in front")
+    H.eq((gf(root, "$types.ts", "$")), "deep/$types.ts", "the cursor on it")
+    H.eq((gf(root, "docs/$HOME.md", "docs")), "deep/docs/$HOME.md", "the cursor before it")
+    H.eq((gf(root, "docs/$HOME.md", "HOME")), "deep/docs/$HOME.md", "and behind it")
+    local opened, _, row = gf(root, "src/$gen/x.lua:2: message", "x.lua")
+    H.eq(opened, "deep/src/$gen/x.lua", "a folder")
+    H.eq(row, 2, "with a line")
+    H.eq((gf(root, "$lib/alias.ts", "alias")), "deep/lib/alias.ts", "an alias, not a name")
+    local index = {
+      ["$types.ts"] = { root .. "/deep/$types.ts" },
+      ["types.ts"] = { root .. "/deep/other/types.ts" },
+    }
+    H.eq((gf(root, "$types.ts", "types", index)), "deep/$types.ts", "the index")
+    H.write(root .. "/notes/$own.ts", { "" })
+    H.write(root .. "/notes/own.ts", { "" })
+    H.eq((gf(root, "./$own.ts", "own")), "notes/$own.ts", "beside the buffer")
+    H.eq((gf(root, "./own.ts", "own")), "notes/own.ts", "without a dollar")
+  end)
+
   H.check("gF: a path found nowhere is still offered for creation beside the buffer", function()
     local root = tree({ "deep/lua/zed.lua" })
     local opened, offered = gf(root, "no/such.lua", "such")

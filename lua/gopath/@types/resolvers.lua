@@ -36,7 +36,7 @@
 ---@field path     string
 ---@field line     integer|nil
 ---@field col      integer|nil
----@field literal? boolean  The name holds a blank; it is looked up whole
+---@field literal? boolean  The name holds a blank or a `$`; it is looked up whole
 
 ---@class Resolver
 --- Interface every language-specific resolver module must satisfy.

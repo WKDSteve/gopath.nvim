@@ -183,7 +183,7 @@ and the 8 in `headless_tests.lua`.
 | `env_shorten_links_spec`, `selection_umlaut_spec` | shortening a line leaves anchors, short links and half a letter alone |
 | `dollar_names_spec`, `dotfile_tail_spec`, `index_deleted_spec` | names with a `$`, dotfiles, and files that are gone since the index was built |
 | `literal_names_spec` | a selected name with a `$` or a blank: the live search, the index, and opening it where `fnameescape` leaves the `$` alone |
-| `goto_live_search_spec` | gF on a relative path that is not beside the buffer: the live search with real files, names with a blank, the line, the offer to create |
+| `goto_live_search_spec` | gF on a relative path that is not beside the buffer: the live search with real files, names with a blank or a `$`, the line, the offer to create |
 | `late_search_spec`, `commit_late_spec` | a late answer of the search or of git does not take over another buffer |
 | `lsp_columns_spec`, `unsaved_target_spec` | the position of a definition: the encoding of the server, unsaved edits |
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
