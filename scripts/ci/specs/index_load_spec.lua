@@ -497,10 +497,18 @@ return function(H)
   H.check("first jump: the same question asked twice is answered once", function()
     with_cut_path(function(t)
       local notes = H.capture_notify(function()
+        local heard, note = false, vim.notify
+        vim.notify = function(...)
+          heard = true
+          note(...)
+        end
         t.commands.check_under_cursor()
         t.commands.check_under_cursor()
         load()
-        let_turn(5)
+        wait(function()
+          return heard
+        end, "the answer came")
+        let_turn(20)
       end)
       local _, answers = H.notify_text(notes):gsub("exists: ", "")
       H.eq(answers, 1)
