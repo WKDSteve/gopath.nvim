@@ -29,8 +29,11 @@ return function(H)
         globpath = "",
         resolve = "",
         getftype = "",
+        readfile = {},
+        readdir = {},
       },
     },
+    { io, { open = false } },
   }
 
   ---The paths with the name of the other computer that `fn` asked the disk for.
@@ -224,6 +227,121 @@ return function(H)
       end
     end
   )
+
+  ---`fn` with a language server that names line 1, column 4 (in UTF-16) of `uri` as the definition.
+  ---@param uri string
+  ---@param fn fun()
+  local function with_server(uri, fn)
+    local fields = {
+      get_clients = function()
+        return { { id = 1, name = "fake" } }
+      end,
+      get_client_by_id = function()
+        return { id = 1, offset_encoding = "utf-16" }
+      end,
+      buf_request_sync = function()
+        return { { result = { uri = uri, range = { start = { line = 0, character = 4 } } } } }
+      end,
+    }
+    local function run(name)
+      local key, value = next(fields, name)
+      if not key then return fn() end
+      H.with_field(vim.lsp, key, value, function()
+        run(key)
+      end)
+    end
+    run()
+  end
+
+  H.check("looking: a language server that answers with such a path", function()
+    -- as Neovim 0.13 reads it; before, `//` became `/`
+    H.with_field(vim, "uri_to_fname", function(uri)
+      return (uri:gsub("^file:", ""))
+    end, function()
+      with_server("file://" .. FAR .. "/share/x.lua", function()
+        H.line_at("thing.run()", "run", { filetype = "lua" })
+        local res
+        local list = looked(function()
+          res = require("gopath.resolve").resolve_at_cursor()
+        end)
+        H.eq(table.concat(list, "\n"), "")
+        H.eq(res.source, "lsp")
+        H.eq(res.path, "//" .. FAR .. "/share/x.lua")
+        H.eq(res.exists, false)
+        H.eq(res.unchecked, true, "it says that nobody looked")
+        list = looked(function()
+          res = require("gopath.resolve").resolve_at_cursor({ shares = true })
+        end)
+        H.contains(list, "filereadable //" .. FAR .. "/share/x.lua", "a key looks as before")
+        H.is_nil(res.unchecked)
+      end)
+    end)
+  end)
+
+  H.check("a jump that goes on while a look waits for the server is no look", function()
+    local share = require("gopath.util.share")
+    local far, inside = "//" .. FAR .. "/share/x.lua", nil
+    with_server("file:///x.lua", function()
+      H.with_field(vim.lsp, "buf_request_sync", function()
+        inside = share.refused(far)
+      end, function()
+        share.looking(function()
+          require("gopath.providers.lsp").definition_at_cursor(50)
+          H.eq(share.refused(far), true, "the look goes on after it")
+        end)
+      end)
+    end)
+    H.eq(inside, false)
+  end)
+
+  H.check("looking: what a look starts in the background does not look later either", function()
+    local cache = require("gopath.truncated.cache")
+    local config, state = cache._get_config(), cache._get_state()
+    local before = { roots = config.scan_roots, file = config.cache_file }
+    local root = H.tmpdir()
+    H.write(root .. "/share/x.md", { "" })
+    cache.setup({ roots = { root } })
+    config.cache_file = H.tmpdir() .. "/index.json"
+    H.write(config.cache_file, { "no index" }) -- rejected: the lookup starts a build
+    state.paths, state.norm, state.last_built, state.saved = {}, {}, nil, nil
+    local list, done
+    H.capture_notify(function()
+      list = looked(function()
+        H.line_at("see .../gone/x.md //" .. FAR .. "/share/x.md", "gone", { filetype = "markdown" })
+        require("gopath.resolve").resolve_at_cursor()
+        H.line_at("//" .. FAR .. " .../share/x.md", "share", { filetype = "markdown" })
+        require("gopath.resolve").resolve_at_cursor()
+        done = H.wait(function()
+          return state.last_built ~= nil and not state.building
+        end)
+      end)
+    end)
+    cache.abort_save()
+    config.scan_roots, config.cache_file = before.roots, before.file
+    state.paths, state.norm, state.last_built, state.saved = {}, {}, nil, nil
+    H.eq(done, true, "a build ran")
+    H.eq(table.concat(outside(list), "\n"), "")
+  end)
+
+  H.check("looking: a name that another line binds to such a path", function()
+    for ft, text in pairs({
+      lua = { 'local name = require("//%s/share/x")', "name.run()" },
+      javascript = { 'import name from "//%s/share/x"', "name.run()" },
+      python = { 'name = __import__("//%s/share/x")', "name.run()" },
+      c = { '#include "//%s/share/x.h"', "name();" },
+      go = { 'import name "//%s/share/x"', "name.Run()" },
+      rust = { '#[path = "//%s/share/x.rs"] mod name;', "name::run();" },
+    }) do
+      H.buf({ text[1]:format(FAR), text[2] }, { filetype = ft })
+      for _, col in ipairs({ 0, 5 }) do
+        vim.api.nvim_win_set_cursor(0, { 2, col })
+        local list = looked(function()
+          require("gopath.resolve").resolve_at_cursor()
+        end)
+        H.eq(table.concat(outside(list), "\n"), "", ("%s, column %d"):format(ft, col))
+      end
+    end
+  end)
 
   H.check("looking: the right-click menu, and its Open looks", function()
     local entries

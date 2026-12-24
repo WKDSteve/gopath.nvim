@@ -4,6 +4,8 @@
 --- A position found in the file on disk is wrong for a buffer with unsaved edits, and that buffer is where the jump
 --- lands.
 
+local SHARE = require("gopath.util.share")
+
 local M = {}
 
 ---@param path string
@@ -26,7 +28,8 @@ end
 function M.read(path, max)
   local buf = loaded(path)
   if buf then return vim.api.nvim_buf_get_lines(buf, 0, max or -1, false) end
-  if vim.fn.filereadable(path) ~= 1 then return nil end
+  -- the path can come from a language server, which no stage has judged
+  if SHARE.refused(path) or vim.fn.filereadable(path) ~= 1 then return nil end
   -- a third argument that is nil reads nothing
   local ok, lines
   if max then
@@ -43,7 +46,7 @@ end
 function M.stamp(path)
   local buf = loaded(path)
   if buf then return ("buf:%d:%d"):format(buf, vim.api.nvim_buf_get_changedtick(buf)) end
-  local st = vim.uv.fs_stat(path)
+  local st = not SHARE.refused(path) and vim.uv.fs_stat(path)
   return st and (st.mtime.sec .. "." .. st.mtime.nsec .. ":" .. st.size) or "?"
 end
 

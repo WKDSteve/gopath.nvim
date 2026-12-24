@@ -289,8 +289,9 @@ function M.resolve_at_cursor(opts)
   local res, err = SHARE.looking(function()
     return resolve_at_cursor(opts)
   end)
-  if res and res.kind == "file" and res.exists == false and res.path and SHARE.is(res.path) then
-    res.unchecked = true
+  if res and res.kind ~= "url" and not res.exists and res.path and SHARE.is(res.path) then
+    -- a language server names a path without a word on whether it is there
+    res.exists, res.unchecked = false, true
   end
   return res, err
 end

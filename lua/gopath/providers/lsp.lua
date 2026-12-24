@@ -3,6 +3,7 @@
 
 local LOC = require("gopath.util.location")
 local CROSS = require("gopath.util.cross")
+local SHARE = require("gopath.util.share")
 
 local M = {}
 
@@ -76,7 +77,9 @@ function M.definition_at_cursor(timeout_ms)
   local params = function(client)
     return vim.lsp.util.make_position_params(win, client.offset_encoding or "utf-16")
   end
-  local res = vim.lsp.buf_request_sync(0, "textDocument/definition", params, timeout_ms)
+  local res = SHARE.waiting(function()
+    return (vim.lsp.buf_request_sync(0, "textDocument/definition", params, timeout_ms))
+  end)
 
   if not res then return nil end
 
