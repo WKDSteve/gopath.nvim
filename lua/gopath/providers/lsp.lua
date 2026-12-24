@@ -50,19 +50,47 @@ local function has_client()
   return ok and type(clients) == "table" and #clients > 0
 end
 
+---The byte column (0-based) of an LSP position, whose `character` counts in the encoding of the server.
+---@internal
+---@param client_id integer
+---@param uri string
+---@param pos { line: integer, character: integer }
+---@return integer
+local function byte_col(client_id, uri, pos)
+  local client = pos.character > 0 and vim.lsp.get_client_by_id(client_id)
+  if not client or client.offset_encoding == "utf-8" then return pos.character end
+  local path = vim.uri_to_fname(uri)
+  local line
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) and vim.api.nvim_buf_get_name(buf) == path then
+      line = vim.api.nvim_buf_get_lines(buf, pos.line, pos.line + 1, false)[1]
+      break
+    end
+  end
+  if not line and vim.fn.filereadable(path) == 1 then
+    line = vim.fn.readfile(path, "", pos.line + 1)[pos.line + 1]
+  end
+  if not line then return pos.character end
+  return vim.str_byteindex(line, client.offset_encoding or "utf-16", pos.character, false)
+end
+
 ---Short, sync definition request with normalized ranges
 ---@param timeout_ms integer Timeout in milliseconds
 ---@return table[]|nil results List of { path: string, range: { line: integer, col: integer } }
 function M.definition_at_cursor(timeout_ms)
   if not has_client() then return nil end
 
-  local params = vim.lsp.util.make_position_params(0, "utf-8")
+  -- every server counts columns in the encoding it agreed on, mostly UTF-16
+  local win = vim.api.nvim_get_current_win()
+  local params = function(client)
+    return vim.lsp.util.make_position_params(win, client.offset_encoding or "utf-16")
+  end
   local res = vim.lsp.buf_request_sync(0, "textDocument/definition", params, timeout_ms)
 
   if not res then return nil end
 
   local out = {}
-  for _, r in pairs(res) do
+  for client_id, r in pairs(res) do
     local result = r.result
     if type(result) == "table" then
       local list = result.uri and { result } or result
@@ -85,7 +113,7 @@ function M.definition_at_cursor(timeout_ms)
           -- LSP ranges are 0-indexed, convert to 1-indexed
           local normalized = LOC.normalize_range({
             line = rng.start.line + 1,
-            col = rng.start.character + 1,
+            col = byte_col(client_id, uri, rng.start) + 1,
           })
 
           out[#out + 1] = {
