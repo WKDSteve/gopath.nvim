@@ -200,6 +200,7 @@ and the 8 in `headless_tests.lua`.
 | `wiring_spec` | `bindings/` (keymaps incl. overrides/lists/`false`, `:Gopath` and every alias, the autocommands), `open/help.lua`, `health.lua`, and `init.lua`'s `setup()` |
 | `menu_spec` | `integrations/menu.lua`: the right-click "Paths" entry -- cursor vs. live-visual-selection resolution, per-kind entry gating, ui.nvim absence, `commands.open_result` wiring |
 | `usrcmds_help_spec` | `bindings/usrcmds.lua` and lib.nvim's option float: `composer.help.undocumented("Gopath", { args = true })` is empty (the `mode` texts of `open`/`probe`), the texts stay one line / no trailing period / at most 80 characters, and every `enum_desc` key is a real value |
+| `open_literal_spec` | `open/init.lua` in every mode, and the folder `create.lua` hands to filetree.nvim: files are opened by their real names (a `$NAME`, a line break, a leading `+`, `%`, `#`, a backtick) |
 
 ## Bugs pinned by a regression assertion
 

@@ -72,8 +72,7 @@ local function open_in_filetree(dir)
     LOG.warn("filetree.nvim not available — could not open: " .. dir)
     return false
   end
-  local ok_cd = pcall(vim.cmd.cd, vim.fn.fnameescape(dir))
-  if not ok_cd then LOG.warn("Could not set cwd to: " .. dir) end
+  if not require("lib.nvim.fs.chdir")(dir) then LOG.warn("Could not set cwd to: " .. dir) end
   local opened = false
   if type(adapter.toggle_at) == "function" then
     opened = adapter.toggle_at("left", { dir = dir }) and true or false
