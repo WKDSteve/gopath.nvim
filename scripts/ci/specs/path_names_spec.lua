@@ -87,6 +87,24 @@ return function(H)
     if not ok then error(err, 0) end
   end)
 
+  H.check(
+    "a `%` or a `'` in a name does not lead to the file named by what stands before it",
+    function()
+      local root = H.tmpdir()
+      for _, name in ipairs({ "it", "it's.md", "100", "100%20.md", "plain.md" }) do
+        H.write(root .. "/" .. name, { "" })
+      end
+      resolves(root .. "/it's.md", "it's", root .. "/it's.md")
+      resolves('see "' .. root .. "/it's.md:3\" now", "it's", root .. "/it's.md")
+      resolves("see '" .. root .. "/it's.md' now", "s.md", root .. "/it's.md")
+      resolves("[a](" .. root .. "/100%20.md)", "100", root .. "/100%20.md")
+      -- no such name: the `'` is a quote, the `%` belongs to the text
+      resolves("see '" .. root .. "/plain.md' now", "plain", root .. "/plain.md")
+      resolves("see " .. root .. "/it'll now", "it", root .. "/it")
+      resolves("see " .. root .. "/100% now", "100", root .. "/100")
+    end
+  )
+
   H.check("the search tool gets the name as text", function()
     local argvs = {}
     local system, executable = vim.system, vim.fn.executable
