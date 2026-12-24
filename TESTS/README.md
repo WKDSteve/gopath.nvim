@@ -180,6 +180,11 @@ and the 8 in `headless_tests.lua`.
 | `create_open_spec` | `create.lua` (the offer in every branch — including a resolved path that IS a directory — the lib.nvim `create_on_missing` dialog answered through the kit dialog hook, filetree.nvim, the directory prompt via ui.kit vs. `vim.ui.select`) and `open/init.lua` (URL / explorer / external / missing / placement / jump / escaping) |
 | `tailsearch_spec` | `resolvers/common/tailsearch.lua`: `sanitize`, `suffix_candidates`, `pick_best`, `guess_roots`, `find_by_tail`, `cache_lookup`, and all four resolution entry points including the picker flow |
 | `path_names_spec` | names that are ordinary on Linux: non-ASCII letters, `$HOME.md`, `a#b.md`, `[x]+.md`, two names that differ in case only, linked files and folders, through the resolvers, the index and the live search |
+| `env_shorten_links_spec`, `selection_umlaut_spec` | shortening a line leaves anchors, short links and half a letter alone |
+| `dollar_names_spec`, `dotfile_tail_spec`, `index_deleted_spec` | names with a `$`, dotfiles, and files that are gone since the index was built |
+| `late_search_spec`, `commit_late_spec` | a late answer of the search or of git does not take over another buffer |
+| `lsp_columns_spec`, `unsaved_target_spec` | the position of a definition: the encoding of the server, unsaved edits |
+| `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
 | `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk and the `fd`/`rg` argv) |
 | `lang_resolvers_spec` | `resolvers/common/lang_helper.lua` and all eight language resolvers — python, go, rust, c/cpp, javascript/typescript, csharp, zig, java — each against a real miniature project |
 | `common_resolvers_spec` | `resolvers/common/`: the extractor (terminators, boundary expansion, dedup, all three find algorithms), `linepath.lua`, `filetoken.lua`, `env_path.lua`, `help.lua` |

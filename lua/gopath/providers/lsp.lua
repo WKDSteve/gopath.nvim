@@ -59,17 +59,8 @@ end
 local function byte_col(client_id, uri, pos)
   local client = pos.character > 0 and vim.lsp.get_client_by_id(client_id)
   if not client or client.offset_encoding == "utf-8" then return pos.character end
-  local path = vim.uri_to_fname(uri)
-  local line
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) and vim.api.nvim_buf_get_name(buf) == path then
-      line = vim.api.nvim_buf_get_lines(buf, pos.line, pos.line + 1, false)[1]
-      break
-    end
-  end
-  if not line and vim.fn.filereadable(path) == 1 then
-    line = vim.fn.readfile(path, "", pos.line + 1)[pos.line + 1]
-  end
+  local lines = require("gopath.util.file_lines").read(vim.uri_to_fname(uri), pos.line + 1)
+  local line = lines and lines[pos.line + 1]
   if not line then return pos.character end
   return vim.str_byteindex(line, client.offset_encoding or "utf-16", pos.character, false)
 end

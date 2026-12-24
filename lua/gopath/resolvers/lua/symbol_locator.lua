@@ -234,7 +234,7 @@ function M.via_treesitter(chain, bind)
 
   -- Locate symbol in file
   local needle = chain.chain[#chain.chain]
-  local lines = vim.fn.readfile(abs)
+  local lines = require("gopath.util.file_lines").read(abs) or {}
 
   local best_line, best_col = ts_find_symbol(lines, needle)
   if not best_line then

@@ -723,8 +723,8 @@ end
 ---@return GopathLuaDoc|nil
 function M.read_doc(abs_path)
   if type(abs_path) ~= "string" or abs_path == "" then return nil end
-  local ok, lines = pcall(vim.fn.readfile, abs_path)
-  if not ok or type(lines) ~= "table" or #lines == 0 then return nil end
+  local lines = require("gopath.util.file_lines").read(abs_path)
+  if not lines or #lines == 0 then return nil end
   local root, src = AST.parse(lines)
   return { path = abs_path, lines = lines, root = root, src = src }
 end
