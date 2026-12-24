@@ -235,7 +235,7 @@ similarity (Levenshtein, `truncated.similarity_threshold`) — see
 ## Live fallback search
 
 When the cache misses (cold start, file outside the scanned roots, or deeper
-than `max_depth`), resolution does **not** block. The command layer:
+than `max_depth`), or none of the files it names is on disk any more, resolution does **not** block. The command layer:
 
 1. shows `"[gopath] Dateisuche läuft…"`,
 2. runs `finder.find_async` (async libuv walk, off the main loop),

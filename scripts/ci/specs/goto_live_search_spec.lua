@@ -120,6 +120,16 @@ return function(H)
     H.eq((gf(root, "./own.ts", "own")), "notes/own.ts", "without a dollar")
   end)
 
+  H.check("gF: a file that the index still names, but that is gone, is not opened", function()
+    local root = tree({ "deep/lua/zed.lua" })
+    local index = { ["lua/zed.lua"] = { root .. "/old/lua/zed.lua" } }
+    H.eq((gf(root, "lua/zed.lua", "zed", index)), "deep/lua/zed.lua", "found where it is now")
+    index = { ["lua/gone.lua"] = { root .. "/old/lua/gone.lua" } }
+    local opened, offered = gf(root, "lua/gone.lua", "gone", index)
+    H.is_nil(opened)
+    H.eq(offered, "notes/lua/gone.lua", "nowhere: the offer to create it")
+  end)
+
   H.check("gF: a path found nowhere is still offered for creation beside the buffer", function()
     local root = tree({ "deep/lua/zed.lua" })
     local opened, offered = gf(root, "no/such.lua", "such")

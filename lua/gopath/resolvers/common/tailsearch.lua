@@ -211,6 +211,75 @@ function M.cache_lookup(tail, max_components)
   return first_in_cache(M.suffix_candidates(tail, max_components or 6))
 end
 
+-- Limits for `existing`: a path on a dead network drive answers after many seconds, and holds one of libuv's four
+-- threads until then. So few questions at once, few in all, and no waiting for the last of them.
+local MAX_CHECKS = 32
+local CHECKS_AT_ONCE = 3
+local CHECK_TIMEOUT_MS = 1000
+
+---The index hits that are files on disk; the index is up to one refresh old. The shortest `MAX_CHECKS` are asked for,
+---without blocking. When one of them exists, the hits beyond that number are kept unasked; when none does (or none
+---answers in time), nothing is.
+---@internal
+---@param hits string[]
+---@param on_done fun(kept: string[])  called once, on the main loop
+local function existing(hits, on_done)
+  local order = {}
+  for i = 1, #hits do
+    order[i] = i
+  end
+  table.sort(order, function(a, b)
+    if #hits[a] ~= #hits[b] then return #hits[a] < #hits[b] end
+    return a < b
+  end)
+
+  local count = math.min(#order, MAX_CHECKS)
+  local is_file = {} ---@type table<integer, boolean>
+  local asked, answered, done = 0, 0, false
+  local timer = uv.new_timer()
+
+  local function finish()
+    if done then return end
+    done = true
+    if timer then
+      timer:stop()
+      timer:close()
+    end
+    local unasked = {}
+    for i = count + 1, #order do
+      unasked[order[i]] = true
+    end
+    local kept = {}
+    if next(is_file) then
+      for i, path in ipairs(hits) do
+        if is_file[i] or unasked[i] then kept[#kept + 1] = path end
+      end
+    end
+    vim.schedule(function()
+      on_done(kept)
+    end)
+  end
+
+  local function ask()
+    if done or asked >= count then return end
+    asked = asked + 1
+    local i = order[asked]
+    uv.fs_stat(hits[i], function(_, st)
+      if done then return end
+      if st and st.type == "file" then is_file[i] = true end
+      answered = answered + 1
+      if answered == count then return finish() end
+      ask()
+    end)
+  end
+
+  if count == 0 then return finish() end
+  if timer then timer:start(CHECK_TIMEOUT_MS, 0, finish) end
+  for _ = 1, CHECKS_AT_ONCE do
+    ask()
+  end
+end
+
 ---Build a GopathResult for a resolved path.
 ---@internal
 ---@param path string|nil  nil short-circuits: `pick_best` answers nil for an
@@ -393,9 +462,9 @@ end
 
 -- ── Async resolution (non-blocking live search) ───────────────────────────────
 
----Resolve `tail` without blocking the UI. Tries the cache first (instant); on a
----miss runs the async libuv filesystem walk. `on_live_start` (if given) fires
----exactly when the slow live search begins, so callers can show a progress
+---Resolve `tail` without blocking the UI. Tries the cache first; on a miss, or
+---when none of its hits is on disk any more, runs the async libuv filesystem
+---walk. `on_live_start` (if given) fires exactly when the slow live search begins, so callers can show a progress
 ---message only when it is actually needed.
 ---@param tail string  already sanitized path tail
 ---@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
@@ -410,27 +479,30 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
   local rng = (opts.line and opts.line > 0) and { line = opts.line, col = opts.col or 1 } or nil
   local bufnr = vim.api.nvim_get_current_buf()
 
-  -- 1) Cache fast path.
-  local cached = indexed(tail, opts)
-  if #cached > 0 then
-    on_done(make_result(M.pick_best(cached), #cached == 1 and 0.9 or 0.8, rng, bufnr))
-    return
-  end
-
-  -- 2) Async live filesystem search.
-  local ok, finder = pcall(require, "gopath.truncated.finder")
-  if not ok then
-    on_done(nil)
-    return
-  end
-  if on_live_start then on_live_start() end
-
-  finder.find_async(tail, { roots = opts.roots, limit = opts.limit or 100 }, function(hits)
-    if not hits or #hits == 0 then
+  ---The live filesystem search.
+  local function live()
+    local ok, finder = pcall(require, "gopath.truncated.finder")
+    if not ok then
       on_done(nil)
       return
     end
-    on_done(make_result(M.pick_best(hits), #hits == 1 and 0.9 or 0.8, rng, bufnr))
+    if on_live_start then on_live_start() end
+
+    finder.find_async(tail, { roots = opts.roots, limit = opts.limit or 100 }, function(hits)
+      if not hits or #hits == 0 then
+        on_done(nil)
+        return
+      end
+      on_done(make_result(M.pick_best(hits), #hits == 1 and 0.9 or 0.8, rng, bufnr))
+    end)
+  end
+
+  -- The index first; what it names may be gone by now.
+  local cached = indexed(tail, opts)
+  if #cached == 0 then return live() end
+  existing(cached, function(kept)
+    if #kept == 0 then return live() end
+    on_done(make_result(M.pick_best(kept), #kept == 1 and 0.9 or 0.8, rng, bufnr))
   end)
 end
 
@@ -542,26 +614,30 @@ function M.probe(raw, opts, on_done)
     end, M.suffix_candidates(whole, max_comp)))
   end
   if #cached == 0 then cached = M.cache_lookup(tail, max_comp) end
-  if #cached > 0 then
-    finish(cached, 0.85)
-    return
-  end
-
-  -- 2) Async live search (non-blocking).
-  local ok, finder = pcall(require, "gopath.truncated.finder")
-  if not ok then
-    on_done(nil)
-    return
-  end
-  local search = { roots = roots, limit = limit }
-  finder.find_async(whole or tail, search, function(hits)
-    if whole and #(hits or {}) == 0 then
-      finder.find_async(tail, search, function(cut_hits)
-        finish(cut_hits or {}, 0.85)
-      end)
+  ---The live search: the whole name, then the cut one.
+  local function live()
+    local ok, finder = pcall(require, "gopath.truncated.finder")
+    if not ok then
+      on_done(nil)
       return
     end
-    finish(hits or {}, 0.85)
+    local search = { roots = roots, limit = limit }
+    finder.find_async(whole or tail, search, function(hits)
+      if whole and #(hits or {}) == 0 then
+        finder.find_async(tail, search, function(cut_hits)
+          finish(cut_hits or {}, 0.85)
+        end)
+        return
+      end
+      finish(hits or {}, 0.85)
+    end)
+  end
+
+  -- 2) Async live search, also when the hits of the index are gone.
+  if #cached == 0 then return live() end
+  existing(cached, function(kept)
+    if #kept == 0 then return live() end
+    finish(kept, 0.85)
   end)
 end
 

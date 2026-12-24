@@ -58,17 +58,21 @@ return function(H)
   H.check(
     "probe: the index is asked for the whole name first, then for a path in a sentence",
     function()
-      local root = H.tmpdir()
-      local index = {
-        ["my notes.md"] = { "/x/my notes.md" },
-        ["notes.md"] = { "/x/notes.md" },
-        ["lua/x.lua"] = { "/x/lua/x.lua" },
-        ["x.lua"] = { "/x.lua" },
-        ["$gen/x.lua"] = { "/x/$gen/x.lua" },
-      }
-      H.eq(probe("docs/my notes.md", index, root), "/x/my notes.md", "a blank in the name")
-      H.eq(probe("see lua/x.lua", index, root), "/x/lua/x.lua", "a word in front of the path")
-      H.eq(probe("see $gen/x.lua", index, root), "/x/$gen/x.lua", "and a dollar in it")
+      local root, x = H.tmpdir(), spelled(H.tmpdir())
+      local index = {}
+      for suffix, file in pairs({
+        ["my notes.md"] = "/my notes.md",
+        ["notes.md"] = "/other/notes.md",
+        ["lua/x.lua"] = "/lua/x.lua",
+        ["x.lua"] = "/x.lua",
+        ["$gen/x.lua"] = "/$gen/x.lua",
+      }) do
+        H.write(x .. file, { "" })
+        index[suffix] = { x .. file }
+      end
+      H.eq(probe("docs/my notes.md", index, root), x .. "/my notes.md", "a blank in the name")
+      H.eq(probe("see lua/x.lua", index, root), x .. "/lua/x.lua", "a word in front of the path")
+      H.eq(probe("see $gen/x.lua", index, root), x .. "/$gen/x.lua", "and a dollar in it")
     end
   )
 
