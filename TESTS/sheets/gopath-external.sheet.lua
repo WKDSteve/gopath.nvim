@@ -1,9 +1,8 @@
 -- gF on a PDF, an image and a URL hands them to the system's default application through lib.nvim's opener, never
 -- into a buffer. The openers are recording stand-ins (`fakes`): xdg-open on Linux, open on macOS, explorer.exe and
--- rundll32.exe under WSL (Windows interop, where a stand-in of that name does catch the call). On Windows lib.nvim
--- starts explorer.exe / rundll32.exe, names a `.cmd` stand-in cannot catch (testing.nvim task
--- fakes-unter-windows-exe-namen-explorer-exe-rundll32-exe-und), so there the opener of lib.nvim itself is replaced by a
--- recording one and the sheet checks the hand-over only. Which application comes up is the `manual` part.
+-- rundll32.exe under WSL (Windows interop; lib.nvim starts them by their full path, which a stand-in on the PATH does
+-- not catch, so the folder is stripped there). On Windows the opener of lib.nvim itself is replaced by a recording one
+-- for the same reason, and the sheet checks the hand-over only. Which application comes up is the `manual` part.
 return {
   id = "gopath.external",
   feature = "gopath.external",
@@ -18,6 +17,13 @@ return {
         package.loaded["lib.nvim.cross.open_default"] = function(target)
           _G.OPENED[#_G.OPENED + 1] = target
           return true
+        end
+      elseif require("lib.nvim.cross.platform.is_wsl")() then
+        local run = require("lib.nvim.cross.run")
+        local detached = run.run_detached
+        run.run_detached = function(argv, opts)
+          argv[1] = argv[1]:match("[^/]*$")
+          return detached(argv, opts)
         end
       end
       _G.setup()
