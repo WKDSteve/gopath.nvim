@@ -5,12 +5,13 @@
 ---@param H table
 return function(H)
   local lsp = require("gopath.providers.lsp")
+  local uris = require("lib.nvim.uri")
 
   H.check("columns are translated both ways, for a loaded and for an unloaded target", function()
     local other = H.write(H.tmpdir() .. "/other.txt", { "", "äöü bar" })
     vim.cmd.edit(vim.fn.fnameescape(H.write(H.tmpdir() .. "/here.txt", { "äöü foo" })))
     local buf = vim.api.nvim_get_current_buf()
-    local target, asked = vim.uri_from_bufnr(buf), nil
+    local target, asked = uris.from_buf(buf), nil
     local client_id = vim.lsp.start({
       name = "gopath-utf16",
       cmd = function()
@@ -20,7 +21,7 @@ return function(H)
               cb(nil, { capabilities = { definitionProvider = true, positionEncoding = "utf-16" } })
             elseif params.position then
               asked = params.position
-              local line = target == vim.uri_from_fname(other) and 1 or 0
+              local line = target == uris.from_fname(other) and 1 or 0
               cb(nil, { uri = target, range = { start = { line = line, character = 4 } } })
             else
               cb(nil, nil)
@@ -44,7 +45,7 @@ return function(H)
     local here = lsp.definition_at_cursor(500)
     H.same(asked, { line = 0, character = 4 }, "the request")
     H.same(here and here[1].range, { line = 1, col = #"äöü " + 1 }, "loaded")
-    target = vim.uri_from_fname(other)
+    target = uris.from_fname(other)
     local there = lsp.definition_at_cursor(500)
     H.same(there and there[1].range, { line = 2, col = #"äöü " + 1 }, "not loaded")
     vim.lsp.buf_detach_client(buf, client_id)

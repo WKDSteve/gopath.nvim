@@ -70,6 +70,18 @@ function M.to_forward(path)
   return (path:gsub("\\", "/"))
 end
 
+---The path of a URI from a language server, with forward slashes. Another scheme than `file:` comes back unchanged, a
+---string without one raises. Neovim 0.13 deprecates `vim.uri_to_fname`; an older lib.nvim has no `uri` module.
+---@param uri string
+---@return string path `//server/x` for a file on another computer
+function M.uri_to_path(uri)
+  local ok, mod = pcall(require, "lib.nvim.uri")
+  if not ok then return M.to_forward(vim.uri_to_fname(uri)) end
+  -- A server that leaves a `?` unescaped means a file with that name, not a query.
+  if uri:find("^file:") then uri = uri:gsub("#.*$", ""):gsub("%?", "%%3F") end
+  return M.to_forward(mod.to_fname(uri))
+end
+
 ---OS-native separators (backslash on Windows) for handing a path to the OS /
 ---editor. Delegates to lib.nvim.cross when present.
 ---@param path string

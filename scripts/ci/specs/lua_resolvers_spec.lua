@@ -351,7 +351,7 @@ return function(H)
   H.check(
     "local_to_module: a path readfile cannot open answers nil instead of E484 (ERR-01)",
     function()
-      -- `path` comes straight out of a decoded LSP response (vim.uri_to_fname);
+      -- `path` comes straight out of a decoded LSP response (cross.uri_to_path);
       -- a directory stands in here for "not a readable file" (unsaved buffer,
       -- non-file URI scheme, a file deleted since the server indexed it).
       local dir = H.tmpdir()

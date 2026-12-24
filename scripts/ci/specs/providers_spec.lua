@@ -189,6 +189,8 @@ return function(H)
 
   -- ── lsp ────────────────────────────────────────────────────────────────────
 
+  local uris = require("lib.nvim.uri")
+
   ---Run `lsp.definition_at_cursor` against a canned server response.
   ---@param response any  the `result` field one server would return
   ---@return table[]|nil
@@ -211,7 +213,7 @@ return function(H)
     "definition_at_cursor: a single Location, 0-indexed, becomes a 1-indexed range",
     function()
       local out = definition_from({
-        uri = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/target.lua", ":p")),
+        uri = uris.from_fname(vim.fn.fnamemodify("/tmp/target.lua", ":p")),
         range = { start = { line = 9, character = 4 } },
       })
       H.truthy(out, "expected results")
@@ -222,8 +224,80 @@ return function(H)
     end
   )
 
+  H.check("definition_at_cursor: the path of every kind of URI", function()
+    local function path_of(uri)
+      local range = { start = { line = 0, character = 0 } }
+      return definition_from({ uri = uri, range = range })[1].path
+    end
+    for uri, path in pairs({
+      ["file:///r/a%20b%23c.lua"] = "/r/a b#c.lua",
+      ["file:///r/a.lua#L3"] = "/r/a.lua",
+      ["file:///r/what?.lua"] = "/r/what?.lua", -- a server that does not escape it
+      ["file:///C:/r/a.lua"] = "C:/r/a.lua",
+      ["file:///c%3A/r/a.lua"] = "c:/r/a.lua",
+      ["file://server/share/a%20b.lua"] = "//server/share/a b.lua",
+      ["untitled:Untitled-1?x"] = "untitled:Untitled-1?x",
+    }) do
+      H.eq(path_of(uri), path, uri)
+    end
+  end)
+
+  H.check("definition_at_cursor: an older lib.nvim without `uri` still answers", function()
+    local out
+    H.with_modules({ ["lib.nvim.uri"] = false }, function()
+      H.with_field(vim, "uri_to_fname", function()
+        return "C:\\r\\a.lua"
+      end, function()
+        out = definition_from({
+          uri = "file:///C:/r/a.lua",
+          range = { start = { line = 0, character = 0 } },
+        })
+      end)
+    end)
+    H.eq(out[1].path, "C:/r/a.lua")
+  end)
+
+  H.check(
+    "definition_at_cursor: Neovim 0.13, where the old names of vim.uri are deprecated",
+    function()
+      local fields = {
+        uri = {
+          to_fname = function(uri)
+            return (uri:gsub("^file://", ""))
+          end,
+        },
+      }
+      for _, name in ipairs({ "uri_from_fname", "uri_to_fname", "uri_from_bufnr", "uri_to_bufnr" }) do
+        fields[name] = function()
+          error("vim." .. name .. " is deprecated")
+        end
+      end
+      local out
+      local function run(key)
+        local name, value = next(fields, key)
+        if name then
+          return H.with_field(vim, name, value, function()
+            run(name)
+          end)
+        end
+        -- a column in UTF-16 is looked up in the file
+        H.with_field(vim.lsp, "get_client_by_id", function()
+          return { offset_encoding = "utf-16" }
+        end, function()
+          out = definition_from({
+            uri = "file:///r/not-there.lua",
+            range = { start = { line = 0, character = 3 } },
+          })
+        end)
+      end
+      run()
+      H.eq(out[1].path, "/r/not-there.lua")
+      H.same(out[1].range, { line = 1, col = 4 })
+    end
+  )
+
   H.check("definition_at_cursor: a list of Locations", function()
-    local uri = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/a.lua", ":p"))
+    local uri = uris.from_fname(vim.fn.fnamemodify("/tmp/a.lua", ":p"))
     local out = definition_from({
       { uri = uri, range = { start = { line = 0, character = 0 } } },
       { uri = uri, range = { start = { line = 3, character = 2 } } },
@@ -236,7 +310,7 @@ return function(H)
   H.check("definition_at_cursor: LocationLink's targetUri/targetRange are understood", function()
     local out = definition_from({
       {
-        targetUri = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/link.lua", ":p")),
+        targetUri = uris.from_fname(vim.fn.fnamemodify("/tmp/link.lua", ":p")),
         targetRange = { start = { line = 1, character = 1 } },
       },
     })
@@ -268,7 +342,7 @@ return function(H)
     -- JSON/LSP `null` decodes to vim.NIL, not Lua nil -- and vim.NIL is
     -- truthy, so `loc.uri or loc.targetUri` and a bare `if uri and rng`
     -- would both let it through undetected.
-    local good_uri = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/good.lua", ":p"))
+    local good_uri = uris.from_fname(vim.fn.fnamemodify("/tmp/good.lua", ":p"))
     H.is_nil(
       definition_from({ { uri = vim.NIL, range = { start = { line = 0, character = 0 } } } }),
       "a NIL uri alone"
@@ -292,7 +366,7 @@ return function(H)
       -- just as easily decode to vim.NIL, or be omitted entirely (decoding
       -- to Lua nil). Either used to throw on `rng.start.line` one level
       -- below the check that LUA-16 originally added.
-      local good_uri = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/good.lua", ":p"))
+      local good_uri = uris.from_fname(vim.fn.fnamemodify("/tmp/good.lua", ":p"))
       H.is_nil(
         definition_from({
           { uri = good_uri, range = { start = vim.NIL, ["end"] = { line = 2, character = 0 } } },
@@ -306,7 +380,7 @@ return function(H)
 
       -- one bad entry does not take an earlier, already-collected good
       -- sibling down with it
-      local good_uri2 = vim.uri_from_fname(vim.fn.fnamemodify("/tmp/good2.lua", ":p"))
+      local good_uri2 = uris.from_fname(vim.fn.fnamemodify("/tmp/good2.lua", ":p"))
       local out = definition_from({
         { uri = good_uri, range = { start = { line = 0, character = 0 } } },
         { uri = good_uri2, range = { start = vim.NIL, ["end"] = { line = 2, character = 0 } } },
