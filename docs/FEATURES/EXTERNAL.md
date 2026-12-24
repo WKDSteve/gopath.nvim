@@ -101,4 +101,10 @@ A `file:` link that names a program, or a file on another computer, is reported
 and not opened by any of them (`lib.nvim.fs.open.is_program`; without that
 module no `file:` link is opened).
 
-- **Module:** `external/helpers/opener.lua`
+A path in the text that leads to a file the system would run (`.exe`, `.lnk`, on
+Linux and macOS anything with an executable bit) is asked about first: the
+question shows the full path and starts on "No". That is only about files that
+go to the system; a script opens in the editor as ever, and an alternate you
+picked from the list is not asked about.
+
+- **Module:** `external/helpers/opener.lua`, `external/helpers/ask_program.lua`

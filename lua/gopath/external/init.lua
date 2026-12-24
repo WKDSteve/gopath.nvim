@@ -19,13 +19,18 @@ function M.should_open_externally(path)
 end
 
 ---Open a file or URL with the system's default application.
+---A file the system would run is asked about first: the path comes from the text of a buffer.
 ---@param path string File path or URL
----@return boolean success True if opener was invoked successfully
-function M.open(path)
+---@param opts { chosen?: boolean }|nil  chosen: the user picked this very file, so there is nothing to ask
+---@return boolean|nil success True if opener was invoked successfully; nil while the question is open
+function M.open(path, opts)
   if not path or path == "" then return false end
 
-  local opener = require("gopath.external.helpers.opener")
-  return opener.open_with_system(path)
+  local function open()
+    return require("gopath.external.helpers.opener").open_with_system(path)
+  end
+  if opts and opts.chosen then return open() end
+  return require("gopath.external.helpers.ask_program").before(path, open)
 end
 
 ---Reveal a file or directory in the system file manager (Explorer/Finder/…)
