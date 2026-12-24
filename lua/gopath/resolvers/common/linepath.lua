@@ -17,6 +17,7 @@ local M = {}
 local find = require("gopath.resolvers.common.extractor.find")
 local helpers = require("gopath.resolvers.common.extractor.helpers")
 local TS = require("gopath.resolvers.common.tailsearch")
+local SHARE = require("gopath.util.share")
 
 local uv = vim.uv or vim.loop
 
@@ -103,7 +104,7 @@ function M.resolve(text, opts)
 
   for _, cand in ipairs(candidates) do
     local path = cand.path or ""
-    if path == "" then goto continue end
+    if path == "" or SHARE.refused(path) then goto continue end
 
     -- `vim.fs.normalize` only rewrites "\" to "/" on Windows itself -- on
     -- Linux a backslash-spelled candidate (extracted verbatim from the

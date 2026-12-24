@@ -135,3 +135,11 @@ repository, and its **result shape is the contract**: `kind`, `path`, `exists`,
 and a `:line:col` already applied. `kind = "url"` is load-bearing in
 particular — both consumers use it to *decline*, not to route, so folding URLs
 into another kind would silently turn two hovers into browser launches.
+
+**A path on another computer is not looked up for these callers.** On Windows a
+look at `//server/x` connects to that computer, which can block the editor and
+offers it the account's credentials. `resolve_at_cursor()`, `resolve()` and
+`resolve_line()` therefore pass over such a path wherever it stands on the line;
+under the cursor it comes back with `exists = false` and `unchecked = true`. A
+caller that acts on a key press for exactly this path passes `{ shares = true }`,
+as gopath's own keys do.

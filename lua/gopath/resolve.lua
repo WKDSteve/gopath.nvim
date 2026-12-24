@@ -4,6 +4,7 @@
 --- Entry point for all cursor-based resolution. Tries resolvers in this order:
 ---   1. Help (:h subject) — always, all filetypes.
 ---   1.5 URL (strict) — explicit scheme / www., which no local path can look like.
+---   1.7 A path on another computer (`//server/x`), when the caller only looks: named, not looked up.
 ---   2. Env var path ($VAR/...) — always, before filetoken sees raw token.
 ---   2.5 Task id (<area>/<slug>) — through tasks.nvim, when it is installed;
 ---      only an id a vault knows, so a relative path is never taken for one.
@@ -20,6 +21,7 @@ local C = require("gopath.config")
 local REG = require("gopath.registry")
 local safe = require("gopath.util.safe")
 local LOG = require("gopath.util.log")
+local SHARE = require("gopath.util.share")
 
 local M = {}
 
@@ -79,6 +81,27 @@ local STAGES = {
     name = "url_strict",
     run = function()
       return optional("gopath.resolvers.common.url", "resolve_strict")
+    end,
+  },
+  -- 1.7 `//server/x`, `\\server\x` for a caller that only looks (a menu, a hover): no stage below may ask the disk,
+  --     on Windows that is a connection to that computer (`gopath.util.share`).
+  {
+    name = "share",
+    run = function()
+      local text = SHARE.at(vim.api.nvim_get_current_line(), vim.api.nvim_win_get_cursor(0)[2] + 1)
+      if not text then return nil end
+      local LOC = require("gopath.util.location")
+      local loc = LOC.parse_location((text:gsub("^[Ff][Ii][Ll][Ee]:", "")))
+      return {
+        language = vim.bo.filetype or "text",
+        kind = "file",
+        path = require("gopath.util.cross").to_forward(loc.path),
+        range = LOC.create_range(loc.line, loc.col),
+        chain = nil,
+        source = "share",
+        confidence = 0.3,
+        exists = false,
+      }
     end,
   },
   -- 2. Environment variable path ($VAR/foo.md, ${VAR}/foo.md).
@@ -156,14 +179,10 @@ function M.stage_names()
   return out
 end
 
----Resolve the entity under the cursor using configured providers.
----
----`GopathResolveOpts` is declared once, in `@types/resolvers.lua`; the copy
----that used to sit here declared the same two fields a second time.
 ---@param opts GopathResolveOpts|nil
 ---@return GopathResult|nil result
 ---@return string|nil err
-function M.resolve_at_cursor(opts)
+local function resolve_at_cursor(opts)
   local cfg = C.get()
   local ft = vim.bo.filetype or "text"
 
@@ -256,6 +275,24 @@ function M.resolve_at_cursor(opts)
   end
 
   return nil, "no-match"
+end
+
+---Resolve the entity under the cursor using configured providers.
+---
+---A path on another computer (`//server/x`) is not looked up unless `opts.shares` says that the user asked for it: the
+---result then has `exists = false` and `unchecked = true`.
+---@param opts GopathResolveOpts|nil
+---@return GopathResult|nil result
+---@return string|nil err
+function M.resolve_at_cursor(opts)
+  if opts and opts.shares then return resolve_at_cursor(opts) end
+  local res, err = SHARE.looking(function()
+    return resolve_at_cursor(opts)
+  end)
+  if res and res.kind == "file" and res.exists == false and res.path and SHARE.is(res.path) then
+    res.unchecked = true
+  end
+  return res, err
 end
 
 return M

@@ -15,6 +15,8 @@
 --- `search_module` composes 1 → 3 → 4 into the single chain every Lua module
 --- resolver should use.
 
+local SHARE = require("gopath.util.share")
+
 local M = {}
 
 -- Module-level runtimepath cache.
@@ -95,7 +97,7 @@ end
 ---@param p string
 ---@return boolean
 function M.exists(p)
-  if not p or p == "" then return false end
+  if not p or p == "" or SHARE.refused(p) then return false end
   -- `fs_stat` hits the OS directly, unlike `M.join`'s callers: a
   -- backslash-spelled path (Windows' native separator) is just an ordinary,
   -- nonexistent filename component on Linux, so it has to be normalised
@@ -108,7 +110,7 @@ end
 ---@param p string
 ---@return boolean
 function M.is_dir(p)
-  if not p or p == "" then return false end
+  if not p or p == "" or SHARE.refused(p) then return false end
   local st = vim.uv.fs_stat((p:gsub("[/\\]+", "/")))
   return st ~= nil and st.type == "directory"
 end
@@ -249,7 +251,7 @@ end
 ---@param token string
 ---@return string|nil  absolute path
 function M.search_with_vim_path(token)
-  if not token or token == "" then return nil end
+  if not token or token == "" or SHARE.refused(token) then return nil end
   if M.exists(token) then return vim.fn.fnamemodify(token, ":p") end
   local found = vim.fn.findfile(token, vim.o.path)
   if type(found) == "string" and found ~= "" and M.exists(found) then

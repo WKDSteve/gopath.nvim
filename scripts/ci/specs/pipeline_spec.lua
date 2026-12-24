@@ -420,6 +420,7 @@ return function(H)
     H.same(require("gopath.resolve").stage_names(), {
       "help",
       "url_strict",
+      "share",
       "env_path",
       "task_id",
       "commit_file",

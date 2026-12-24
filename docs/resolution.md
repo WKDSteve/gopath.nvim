@@ -54,6 +54,7 @@ in order and returns the first success:
 | Phase | Resolver | Trigger |
 |-------|----------|---------|
 | 1 | `:help` subject | token looks like a Vim help tag |
+| 1.7 | **share** | a path on another computer (`//server/x`, `\\server\x`, `\\?\UNC\...`), only for a caller that merely looks (menu, hover, `resolve_line`): it is named, not looked up — `exists = false`, `unchecked = true`. The keys and commands of gopath pass `shares = true` and look it up as ever |
 | 2 | `$VAR` env path | token starts with `$` or `${` |
 | 2.5 | **task id** | `<area>/<slug>` under the cursor, resolved by [tasks.nvim](https://github.com/WKDSteve/tasks.nvim) (`tasks_nvim.resolve`) — only when tasks.nvim is installed and a vault has that area and task; an open task and a finished one, or the id in two `tasks.vaults`, are offered to pick from |
 | 2.7 | **commit file** | in a `git show` buffer gopath made, a `diff --git` / `+++ b/` / `--- a/` line is the file in the repository; a file the work tree lost is read from the commit (from the parent when the commit deleted it) |

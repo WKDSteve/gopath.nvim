@@ -145,11 +145,16 @@ end
 ---showing it: casedesk.nvim's log reading copy turns a stack frame into
 ---`path:line` and asks here. nil when nothing on the line names a file.
 ---@param text string
----@param opts { dir?: string }|nil
+---A path on another computer (`//server/x`) is passed over, unless `opts.shares` says that the user asked for it.
+---@param opts { dir?: string, shares?: boolean }|nil
 ---@return GopathResult|nil
 function M.resolve_line(text, opts)
   if type(text) ~= "string" or text == "" then return nil end
-  return require("gopath.resolvers.common.linepath").resolve(text, opts)
+  local linepath = require("gopath.resolvers.common.linepath")
+  if opts and opts.shares then return linepath.resolve(text, opts) end
+  return require("gopath.util.share").looking(function()
+    return linepath.resolve(text, opts)
+  end)
 end
 
 ---Shorten one absolute path to its `$VAR` form (`$NVIM_CONFIG_DIR/...` for the
