@@ -12,6 +12,7 @@ individual subsystems.
 | The first thing to run after installing | [quickstart.md](quickstart.md) |
 | Every `setup()` option with its default | [configuration.md](configuration.md) |
 | `:checkhealth gopath`, and what to do when nothing jumps | [troubleshooting.md](troubleshooting.md) |
+| The words this repository uses | [GLOSSARY.md](GLOSSARY.md) |
 
 ## Using it
 

@@ -86,6 +86,7 @@ each page answers.
 - [What you get with the defaults](docs/what-you-get.md) — the keymap table that matters on day one.
 - [All options](docs/configuration.md) — every `setup()` option and its default.
 - [Commands / bindings cheatsheet](docs/BINDINGS.md) — the whole `:Gopath` subcommand tree.
+- [Glossary](docs/GLOSSARY.md) — the words this repository uses.
 
 ### The Rest
 
