@@ -16,8 +16,8 @@ function M.enhance_lsp_result(lsp_result)
   -- decoded LSP response (vim.uri_to_fname), which throws E484 for a URI
   -- that does not name a readable file -- an unsaved buffer, a non-file
   -- scheme, or a file deleted since the server indexed it.
-  local ok, lines = pcall(vim.fn.readfile, lsp_result.path)
-  if not ok or not lines or #lines == 0 then return nil end
+  local lines = require("gopath.util.file_lines").read(lsp_result.path)
+  if not lines or #lines == 0 then return nil end
 
   local line_num = lsp_result.range.line
   if line_num < 1 or line_num > #lines then return nil end

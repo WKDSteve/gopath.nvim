@@ -57,8 +57,7 @@ end
 ---@return string[] secondary
 local function get_doc(abs)
   -- Nanoseconds too: a save within the same second (same size) must not hand back the old tree.
-  local st = vim.uv.fs_stat(abs)
-  local stamp = st and (st.mtime.sec .. "." .. st.mtime.nsec .. ":" .. st.size) or "?"
+  local stamp = require("gopath.util.file_lines").stamp(abs)
   if doc_cache and doc_cache.abs == abs and doc_cache.stamp == stamp then
     return doc_cache.doc, doc_cache.primary, doc_cache.secondary
   end
