@@ -28,10 +28,47 @@ return function(H)
           if store.data == nil then return nil, "no such file" end
           return store.data, nil
         end,
-        write = function(_, data)
+      },
+      ["gopath.truncated.index_file"] = {
+        write = function(_, data, cb)
           store.written = data
-          if store.write_ok == false then return false, "permission denied" end
-          return true, nil
+          if store.write_ok == false then
+            cb(false, "permission denied")
+          else
+            cb(true, nil, 0)
+          end
+          return function() end
+        end,
+      },
+    }
+  end
+
+  ---Save the index and wait until that is done.
+  ---@return boolean written
+  local function save()
+    local written
+    cache._save_to_disk(function(ok)
+      written = ok
+    end)
+    H.truthy(
+      H.wait(function()
+        return written ~= nil
+      end),
+      "the save finished"
+    )
+    return written
+  end
+
+  ---`gopath.truncated.index_file`, with its writes counted in `count.writes`.
+  ---@param count { writes: integer }
+  ---@return table<string, table>
+  local function counted_writes(count)
+    local real = require("gopath.truncated.index_file")
+    return {
+      ["gopath.truncated.index_file"] = {
+        write = function(...)
+          count.writes = count.writes + 1
+          return real.write(...)
         end,
       },
     }
@@ -494,23 +531,14 @@ return function(H)
     -- (`setup` derives the file from the roots: override it afterwards, off the user's real cache directory)
     cache.setup({ roots = { root } })
     H.with_field(cache._get_config(), "cache_file", file, function()
-      local real_write = require("lib.nvim.fs.json").write
-      local writes = 0
-      H.with_modules({
-        ["lib.nvim.fs.json"] = {
-          read = require("lib.nvim.fs.json").read,
-          write = function(...)
-            writes = writes + 1
-            return real_write(...)
-          end,
-        },
-      }, function()
-        cache._save_to_disk()
-        H.eq(writes, 1, "the first save writes")
+      local count = { writes = 0 }
+      H.with_modules(counted_writes(count), function()
+        save()
+        H.eq(count.writes, 1, "the first save writes")
         local old = os.time() - 7200
         vim.uv.fs_utime(file, old, old)
-        H.truthy(cache._save_to_disk(), "the second save succeeds")
-        H.eq(writes, 1, "and writes nothing: the index is the one on disk")
+        H.truthy(save(), "the second save succeeds")
+        H.eq(count.writes, 1, "and writes nothing: the index is the one on disk")
         H.truthy(vim.uv.fs_stat(file).mtime.sec > old + 3600, "but the age moved")
       end)
     end)
@@ -554,17 +582,8 @@ return function(H)
       local file = H.tmpdir() .. "/gopath_fs_cache_aaaaaaaa.json"
       cache.setup(vim.tbl_extend("force", BASE_SETUP, { roots = { root } }))
       H.with_field(cache._get_config(), "cache_file", file, function()
-        local json = require("lib.nvim.fs.json")
-        local writes = 0
-        H.with_modules({
-          ["lib.nvim.fs.json"] = {
-            read = json.read,
-            write = function(...)
-              writes = writes + 1
-              return json.write(...)
-            end,
-          },
-        }, function()
+        local count = { writes = 0 }
+        H.with_modules(counted_writes(count), function()
           local function build()
             local done = false
             cache.build_async(function()
@@ -578,20 +597,20 @@ return function(H)
             )
           end
           build()
-          H.eq(writes, 1, "the first build writes")
+          H.eq(count.writes, 1, "the first build writes")
           build()
           build()
-          H.eq(writes, 1, "the same tree again writes nothing")
+          H.eq(count.writes, 1, "the same tree again writes nothing")
 
           -- the next session: the index comes from the file, the start build finds the same tree
           cache._get_state().saved = nil
           H.truthy(cache.load_from_disk(), "the file loads")
           build()
-          H.eq(writes, 1, "a build after loading the same index writes nothing either")
+          H.eq(count.writes, 1, "a build after loading the same index writes nothing either")
 
           H.write(root .. "/d01/new.lua", { "" })
           build()
-          H.eq(writes, 2, "a new file is written")
+          H.eq(count.writes, 2, "a new file is written")
 
           -- another editor with the same roots wrote its own list in between: ours is written again, not
           -- confirmed by touching a file that holds somebody else's index
@@ -600,7 +619,7 @@ return function(H)
             { vim.json.encode({ paths = { "elsewhere.lua" }, scan_roots = { root }, version = 1 }) }
           )
           build()
-          H.eq(writes, 3, "a file another editor rewrote is written again")
+          H.eq(count.writes, 3, "a file another editor rewrote is written again")
         end)
       end)
     end
@@ -615,26 +634,29 @@ return function(H)
     local old_legacy = H.write(dir .. "/gopath_fs_cache.json", { "{}" })
     local fresh = H.write(dir .. "/gopath_fs_cache_cafebabe.json", { "{}" })
     local old_tmp = H.write(dir .. "/gopath_fs_cache_deadbeef.json.tmp", { "{}" })
+    local left = H.write(dir .. "/gopath_fs_cache_deadbeef.4711-1-123456.json.tmp", { "{" })
+    local running = H.write(dir .. "/gopath_fs_cache_deadbeef.4712-1-123456.json.tmp", { "{" })
     local foreign = H.write(dir .. "/notes.json", { "{}" })
 
     local month_ago = os.time() - 30 * 24 * 3600
-    for _, f in ipairs({ old, old_legacy, old_tmp, foreign }) do
+    for _, f in ipairs({ old, old_legacy, old_tmp, left, foreign }) do
       vim.uv.fs_utime(f, month_ago, month_ago)
     end
 
     H.with_field(cache._get_config(), "cache_file", live, function()
-      cache._save_to_disk()
+      save()
       H.truthy(
         H.wait(function()
-          return vim.uv.fs_stat(old) == nil
+          return vim.uv.fs_stat(old) == nil and vim.uv.fs_stat(left) == nil
         end),
-        "the stale per-roots file was deleted"
+        "the stale per-roots file was deleted, and so was what a killed editor left of a save"
       )
     end)
 
     H.truthy(vim.uv.fs_stat(live), "the file just written is kept")
     H.eq(vim.uv.fs_stat(old_legacy), nil, "the legacy fixed-name file is pruned the same way")
     H.truthy(vim.uv.fs_stat(fresh), "a recently written file is kept")
+    H.truthy(vim.uv.fs_stat(running), "the temp file of a save that runs now is kept")
     H.truthy(vim.uv.fs_stat(old_tmp), "a name of another shape is never a candidate")
     H.truthy(vim.uv.fs_stat(foreign), "a foreign file is never touched")
   end)
@@ -648,7 +670,7 @@ return function(H)
 
     H.with_modules(fake_persistence({ readable = false, write_ok = true }), function()
       H.with_field(cache._get_config(), "cache_file", live, function()
-        cache._save_to_disk()
+        save()
         vim.wait(200) -- the prune is asynchronous; give a wrong one time to run
       end)
     end)
@@ -1043,13 +1065,16 @@ return function(H)
             if files[path] == nil then return nil, "no such file" end
             return files[path], nil
           end,
-          write = function(path, data)
-            -- Deep-copy, not aliased: a real `json.write` serializes to disk,
+        },
+        ["gopath.truncated.index_file"] = {
+          write = function(path, data, cb)
+            -- Deep-copy, not aliased: a real write serializes to disk,
             -- so later in-memory mutations of `config.scan_roots` (e.g. by a
             -- subsequent `add_root`) must NOT retroactively change what an
             -- earlier write already persisted under a different filename.
             files[path] = vim.deepcopy(data)
-            return true, nil
+            cb(true, nil, 0)
+            return function() end
           end,
         },
       }
@@ -1065,7 +1090,7 @@ return function(H)
         end))
 
         cache.add_root(extra, false) -- rebuild = false: only re-keys + mutates scan_roots
-        cache._save_to_disk() -- persist the augmented roots under the re-keyed name
+        save() -- persist the augmented roots under the re-keyed name
 
         -- Session 2: a fresh `setup()` call with the ORIGINAL roots only,
         -- exactly like a Neovim restart that never persisted `extra` anywhere.
