@@ -248,6 +248,20 @@ function M.check_under_cursor()
   end, { force = true })
 end
 
+---Why a copy failed, from what lib.nvim answers: the programs that failed, or that there is none. Short on purpose: a
+---message wider than the command line asks for a key press. An older lib.nvim gives no reason.
+---@param err string|nil
+---@return string
+local function copy_failure(err)
+  if err then
+    local failed = err:match("failed: .+$")
+    if failed then return failed end
+    if not err:find("no clipboard program found", 1, true) then return err end
+  end
+  if vim.fn.has("clipboard") == 0 then return "no clipboard program" end
+  return "it did not take the text"
+end
+
 ---Copy the resolved location to the system clipboard as "path:line:col".
 function M.copy_location()
   local res, err = RESOLVE.resolve_at_cursor({})
@@ -286,11 +300,11 @@ function M.copy_location()
   -- The callback form returns at once: without a provider the system tool
   -- (PowerShell Set-Clipboard, ...) runs in the background instead of
   -- freezing the editor for up to 700 ms. The verdict arrives on a later tick.
-  copy(text, function(ok)
+  copy(text, function(ok, why)
     if ok then
       LOG.info("copied to clipboard")
     else
-      LOG.warn("could not copy to clipboard: no provider and no external tool found")
+      LOG.warn(("could not copy to clipboard (%s)"):format(copy_failure(why)))
     end
   end)
 end
