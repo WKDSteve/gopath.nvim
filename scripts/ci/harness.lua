@@ -401,13 +401,21 @@ end
 ---@param search fun(tail: string): string[]
 ---@return table
 function H.fake_index(search)
+  local function search_first(tails)
+    for _, tail in ipairs(tails) do
+      local hits = search(tail)
+      if #hits > 0 then return hits end
+    end
+    return {}
+  end
   return {
     search = search,
-    ready = function(callback)
-      callback()
+    search_first = search_first,
+    search_first_async = function(tails, callback)
+      callback(search_first(tails))
     end,
-    deferred = function(fn)
-      return false, fn()
+    deferred = function(_, fn)
+      return nil, fn()
     end,
     missed = function()
       return false

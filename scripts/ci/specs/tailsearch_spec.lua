@@ -288,11 +288,9 @@ return function(H)
       H.same(TS.cache_lookup("a.lua", 6), {}, "no cache module at all")
     end)
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function()
-          error("cache is corrupt")
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function()
+        error("cache is corrupt")
+      end),
     }, function()
       H.same(TS.cache_lookup("a.lua", 6), {}, "a throwing cache is a miss, not a crash")
     end)

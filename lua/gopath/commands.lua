@@ -95,27 +95,36 @@ local function mark_place()
 end
 
 ---Resolve what is under the cursor, and call `fn` with it: at once, unless the path index is needed and not in memory
----yet. Then the index is read first while the editor stays usable, and what is under the cursor is resolved again. A
----newer question, or a cursor that has moved on meanwhile, ends it: the answer would be about another place.
+---yet, or so large that asking it takes more than a moment. Then the index is asked first while the editor stays usable,
+---and what is under the cursor is resolved again with its answers. A newer question, or a cursor that has moved on
+---meanwhile, ends it: the answer would be about another place.
 ---@param fn fun(res: GopathResult|nil, err: string|nil)
 local function resolve_here(fn)
   ask_seq = ask_seq + 1
   local seq = ask_seq
   local cache = require("gopath.truncated.cache")
-  local missed, res, err = cache.deferred(function()
-    return RESOLVE.resolve_at_cursor({})
-  end)
-  if not missed then return fn(res, err) end
+  local answers = {}
+  local still_here ---@type (fun(): boolean)|nil
 
-  local still_here = mark_place()
-  cache.ready(function()
-    if seq ~= ask_seq then return end
-    if not still_here() then
-      LOG.info("the cursor moved while the path index was read: nothing done")
-      return
-    end
-    fn(RESOLVE.resolve_at_cursor({}))
-  end)
+  local function attempt()
+    local left, res, err = cache.deferred(answers, function()
+      return RESOLVE.resolve_at_cursor({})
+    end)
+    if not left then return fn(res, err) end
+
+    still_here = still_here or mark_place()
+    cache.answer(left, answers, function()
+      if seq ~= ask_seq then return end
+      if not still_here() then
+        LOG.info("the cursor moved while the path index was asked: nothing done")
+        return
+      end
+      attempt()
+    end, function()
+      return seq == ask_seq
+    end)
+  end
+  attempt()
 end
 
 ---Open what `goto_at_cursor` resolved, or search for it.
@@ -435,6 +444,7 @@ function M.probe_selection(opts)
   search_seq = search_seq + 1
   local seq = search_seq
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local still_here = mark_place()
 
   TS.probe(raw, {
     roots = opts.roots or ts_cfg.roots,
@@ -442,14 +452,16 @@ function M.probe_selection(opts)
     limit = ts_cfg.limit or 100,
     ask = opts.ask ~= false and ts_cfg.ask_on_ambiguous ~= false,
     -- Asked before the picker opens: that one takes the focus itself.
-    wanted = function(matches)
+    wanted = function(matches, walked)
       if seq ~= search_seq then return false end
-      if
-        vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf
-        or #matches == 0
-      then
-        return true
+      -- The walk can take seconds: there, as in `goto_at_cursor`, the cursor may have moved on.
+      local here
+      if walked then
+        here = vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf
+      else
+        here = still_here()
       end
+      if here or #matches == 0 then return true end
       LOG.info("found, but not opened here: " .. matches[1])
       return false
     end,
