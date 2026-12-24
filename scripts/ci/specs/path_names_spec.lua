@@ -139,6 +139,35 @@ return function(H)
     end)
   end)
 
+  H.check("gM and gT on a folder: a file the index has below that name is only a guess", function()
+    local root = H.tmpdir()
+    H.write(root .. "/src/deep/target.lua", { "" })
+    local index = H.fake_index(function(tail)
+      return tail:find("^src/deep") and { root .. "/src/deep/target.lua" } or {}
+    end)
+    local cwd = vim.fn.getcwd()
+    vim.cmd.cd(vim.fn.fnameescape(root))
+    local revealed
+    local ok, err = pcall(H.with_modules, {
+      ["gopath.truncated.cache"] = index,
+      ["gopath.external"] = {
+        reveal = function(path)
+          revealed = path
+          return true
+        end,
+      },
+    }, function()
+      for _, line in ipairs({ "see src/deep/ here", "see src/deep here" }) do
+        H.line_at(line, "deep")
+        revealed = nil
+        require("gopath.commands").goto_at_cursor("explorer")
+        H.eq(vim.fn.fnamemodify((tostring(revealed):gsub("\\", "/")), ":t"), "deep", line)
+      end
+    end)
+    vim.cmd.cd(vim.fn.fnameescape(cwd))
+    if not ok then error(err, 0) end
+  end)
+
   H.check("the search tool gets the name as text", function()
     local argvs = {}
     local system, executable = vim.system, vim.fn.executable
