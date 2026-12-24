@@ -783,7 +783,7 @@ return function(H)
       -- A directory passes `exists ~= false` but cannot be `:edit`ed into a
       -- file buffer; the failure must arrive as a message.
       local notes = H.capture_notify(function()
-        H.with_field(vim.cmd, "edit", function()
+        H.with_field(package.loaded, "lib.nvim.buffer.open_literal", function()
           error("E325: simulated swap/permission failure")
         end, function()
           open.open({ kind = "file", path = dir .. "/whatever.lua", exists = true }, "edit")
