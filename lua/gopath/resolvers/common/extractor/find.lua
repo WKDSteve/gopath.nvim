@@ -3,6 +3,7 @@
 
 local M = {}
 local helpers = require("gopath.resolvers.common.extractor.helpers")
+local PATH = require("gopath.util.path")
 local COMMON_EXTS = require("gopath.resolvers.common.extractor.common_extensions")
 
 ---@type string[]|nil  memoized merge of COMMON_EXTS + externally-openable extensions
@@ -73,6 +74,9 @@ local function strip_wrappers(raw)
   -- opener to match it and would otherwise become part of the path.
   -- Only unbalanced ones go: when the matching opener IS present the bracket is
   -- part of the name (`C:/Program Files (x86)/x.pdf`) and must be kept.
+  -- an opening quote or backtick whose partner is behind the `:line` suffix
+  if raw:match("^[\"'`]") and not raw:find(raw:sub(1, 1), 2, true) then raw = raw:sub(2) end
+
   while true do
     local tail = raw:sub(-1, -1)
     local opener = CLOSERS[tail]
@@ -89,9 +93,10 @@ end
 function M.stack_patterns(line)
   local out = {}
   if not line or line == "" then return out end
+  line = PATH.blank_signs(line)
 
   -- path:line:col
-  for raw, ln, col in line:gmatch("([%w%p]+[%/\\][%w%p%%+~@:_%-%.,]+):(%d+):(%d+)") do
+  for raw, ln, col in line:gmatch("([%w%p\128-\255]+[%/\\][%w%p\128-\255]+):(%d+):(%d+)") do
     raw = strip_wrappers(raw)
     out[#out + 1] = {
       raw = raw .. ":" .. ln .. ":" .. col,
@@ -102,7 +107,7 @@ function M.stack_patterns(line)
   end
 
   -- path:line (skip duplicates already caught above)
-  for raw, ln in line:gmatch("([%w%p]+[%/\\][%w%p%%+~@:_%-%.,]+):(%d+)") do
+  for raw, ln in line:gmatch("([%w%p\128-\255]+[%/\\][%w%p\128-\255]+):(%d+)") do
     raw = strip_wrappers(raw)
     local dup = false
     for _, v in ipairs(out) do
@@ -157,16 +162,17 @@ end
 function M.absolute_paths(line)
   local out = {}
   if not line or line == "" then return out end
+  line = PATH.blank_signs(line)
 
-  for raw in line:gmatch("(/[%w%p%%+~@:_%-%.,]+)") do
+  for raw in line:gmatch("(/[%w%p\128-\255]+)") do
     raw = strip_wrappers(raw)
     out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
   end
-  for raw in line:gmatch("([A-Za-z]:\\[%w%p%%+~@:_%-%.,\\]+)") do
+  for raw in line:gmatch("([A-Za-z]:\\[%w%p\128-\255]+)") do
     raw = strip_wrappers(raw)
     out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
   end
-  for raw in line:gmatch("(\\\\[%w%p%%+~@:_%-%.,\\]+)") do
+  for raw in line:gmatch("(\\\\[%w%p\128-\255]+)") do
     raw = strip_wrappers(raw)
     out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
   end

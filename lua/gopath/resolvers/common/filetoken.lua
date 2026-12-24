@@ -105,12 +105,26 @@ local function parse_token(raw)
   return { path = path, line = parsed.line, col = parsed.col }
 end
 
+---The file under the cursor whose name holds a `#` (`a#b.md`): the token stops there, since `#b` is an anchor
+---in most links. Taken only when a file has that very name.
+---@internal
+---@return table|nil
+local function name_with_hash()
+  local name = vim.fn.expand("<cfile>")
+  if type(name) ~= "string" or not name:find("#", 1, true) then return nil end
+  local path = U.exists(name) and name or (vim.fn.expand("%:p:h") .. "/" .. name)
+  if not U.exists(path) then return nil end
+  local lnum = vim.api.nvim_get_current_line():match(vim.pesc(name) .. ":(%d+)")
+  return { path = path, line = tonumber(lnum) }
+end
+
 ---@return GopathResult|nil
 function M.resolve()
-  local raw = P.expand_cfile()
-  if not raw then return nil end
-
-  local parsed = parse_token(raw)
+  local parsed = name_with_hash()
+  if not parsed then
+    local raw = P.expand_cfile()
+    parsed = raw and parse_token(raw)
+  end
   if not parsed then return nil end
 
   local token = parsed.path

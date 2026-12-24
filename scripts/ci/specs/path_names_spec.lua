@@ -1,0 +1,183 @@
+-- scripts/ci/specs/path_names_spec.lua
+-- File names and folder layouts that are ordinary on Linux: non-ASCII letters, names that hold a variable or a
+-- pattern character, two names that differ in case only, linked files and folders (dotfiles). The scans walk real
+-- directories; the search tool is asserted by its argv.
+
+---@param H table
+return function(H)
+  local finder = require("gopath.truncated.finder")
+  local cache = require("gopath.truncated.cache")
+  local windows = vim.fn.has("win32") == 1
+
+  ---@param line string
+  ---@param anchor string
+  ---@param path string
+  local function resolves(line, anchor, path)
+    H.line_at(line, anchor)
+    local res = require("gopath.resolve").resolve_at_cursor({})
+    H.truthy(res and res.exists, "found: " .. line)
+    H.eq(((res or {}).path or ""):gsub("\\", "/"), path)
+  end
+
+  local function live(tail, root)
+    local hits
+    finder.find_async(tail, { roots = { root } }, function(h)
+      hits = h
+    end)
+    H.truthy(
+      H.wait(function()
+        return hits ~= nil
+      end),
+      "the walk ended"
+    )
+    return hits
+  end
+
+  H.check("non-ASCII names: a $VAR path, a backticked path with a line, a truncated one", function()
+    local root = H.tmpdir()
+    local file = root .. "/docs/Übergröße.md"
+    H.write(file, { "" })
+    H.config_sandbox(function(c)
+      c.setup({ env_variable_resolution = { enable = true } })
+      vim.env.GOPATH_SPEC_DIR = root
+      local ok, err = pcall(function()
+        resolves("see $GOPATH_SPEC_DIR/docs/Übergröße.md now", "$GOPATH", file)
+        resolves("see `" .. file .. ":3` now", "docs", file)
+        -- a typographic quote still ends the path
+        resolves("see “$GOPATH_SPEC_DIR/docs/Übergröße.md” now", "$GOPATH", file)
+      end)
+      vim.env.GOPATH_SPEC_DIR = nil
+      if not ok then error(err, 0) end
+    end)
+    H.line_at("bei docs/Übergröße.md:3 steht", "docs")
+    H.eq(require("gopath.providers.token").extract_at_cursor(), "docs/Übergröße.md:3")
+    local found = require("gopath.resolvers.common.extractor.find").stack_patterns(
+      "in `/r/Übergröße [x].md:3` und `/r/ä.md:4`"
+    )
+    H.eq(found[1] and found[1].path, "/r/ä.md", "the backtick before a path is not part of it")
+    local TS = require("gopath.resolvers.common.tailsearch")
+    H.eq(
+      (TS.sanitize(".../docs/Übergröße.md:7")),
+      "docs/Übergröße.md",
+      "a tail keeps its letters"
+    )
+    H.eq((TS.sanitize(".../a+b.md")), "a+b.md", "and its plus sign")
+  end)
+
+  H.check("a file called $HOME.md opens under that name", function()
+    local root = H.tmpdir()
+    H.write(root .. "/$HOME.md", { "" })
+    resolves("see " .. root .. "/$HOME.md now", "HOME", root .. "/$HOME.md")
+  end)
+
+  H.check("the `#` of a file name is no anchor, and a bare word is no end of a name", function()
+    local root = H.tmpdir()
+    H.write(root .. "/a#b.md", { "" })
+    local state = cache._get_state()
+    local paths, norm = state.paths, state.norm
+    state.paths, state.norm = { "/p/.testing.lua", "/p/a" }, {}
+    local ok, err = pcall(function()
+      resolves(root .. "/a#b.md", "#b", root .. "/a#b.md")
+      H.same(cache.search("a"), { "/p/a" })
+      H.same(cache.search("ting.lua"), { "/p/.testing.lua" }, "a name cut in front still is")
+    end)
+    state.paths, state.norm = paths, norm
+    if not ok then error(err, 0) end
+  end)
+
+  H.check("the search tool gets the name as text", function()
+    local argvs = {}
+    local system, executable = vim.system, vim.fn.executable
+    local tools = { fdfind = 1 }
+    vim.fn.executable = function(name)
+      return tools[name] or 0
+    end
+    vim.system = function(cmd)
+      argvs[#argvs + 1] = cmd
+      return {
+        wait = function()
+          return { code = 2, signal = 0, stdout = "/r/a/[x]+.md\n" }
+        end,
+      }
+    end
+    local ok, err = pcall(function()
+      H.same(finder.find("a/[x]+.md", { roots = { "/r" } }), { "/r/a/[x]+.md" })
+      tools = { rg = 1 }
+      -- rg ends with 2 when one folder was unreadable and lists the rest
+      H.same(finder.find("a/[x]+.md", { roots = { "/r" } }), { "/r/a/[x]+.md" })
+    end)
+    vim.system, vim.fn.executable = system, executable
+    if not ok then error(err, 0) end
+    H.contains(argvs[1], "--fixed-strings")
+    H.eq(argvs[1][#argvs[1] - 2], "--", "a name with a leading dash is no option")
+    H.contains(argvs[2], "--glob=**/\\[x\\]+.md")
+  end)
+
+  H.check("two names that differ in case only: the spelling asked for wins", function()
+    local state = cache._get_state()
+    local paths, norm = state.paths, state.norm
+    state.paths, state.norm = { "/p/makefile", "/p/sub/Makefile", "/p/README.md" }, {}
+    local ok, err = pcall(function()
+      H.same(cache.search("Makefile"), { "/p/sub/Makefile" })
+      H.same(cache.search("makefile"), { "/p/makefile" })
+      H.same(cache.search("readme.md"), { "/p/README.md" }, "another case still finds the only one")
+    end)
+    state.paths, state.norm = paths, norm
+    if not ok then error(err, 0) end
+  end)
+
+  if windows then return end
+
+  H.check("roots that differ in case only have an index each", function()
+    local root = H.tmpdir()
+    local files = {}
+    for _, name in ipairs({ "App", "app" }) do
+      cache.setup({ roots = { root .. "/" .. name } })
+      files[#files + 1] = cache._get_config().cache_file
+    end
+    H.truthy(files[1] ~= files[2], "two cache files")
+    cache.setup({})
+  end)
+
+  H.check("shorten_known: another spelling is another folder", function()
+    if vim.fn.has("mac") == 1 then return end
+    local ES = require("gopath.env_shorten")
+    local dirs = { { dir = "/home/x/repos", var = "REPOS_DIR" } }
+    H.eq((ES.shorten_known("/home/x/repos/a", dirs)), "$REPOS_DIR/a")
+    H.eq((ES.shorten_known("/home/x/Repos/a", dirs)), "/home/x/Repos/a")
+  end)
+
+  H.check("linked files and folders are found, a loop ends", function()
+    local root, dotfiles = H.tmpdir(), H.tmpdir()
+    H.mkdir(root .. "/conf")
+    H.write(root .. "/conf/own.lua", { "" })
+    H.write(dotfiles .. "/nvim/deep/linked.lua", { "" })
+    assert(vim.uv.fs_symlink(dotfiles .. "/nvim", root .. "/conf/nvim"))
+    assert(vim.uv.fs_symlink(dotfiles .. "/nvim/deep/linked.lua", root .. "/conf/file.lua"))
+    assert(vim.uv.fs_symlink(root, root .. "/conf/up"))
+    assert(vim.uv.fs_symlink(dotfiles .. "/nvim", dotfiles .. "/nvim/deep/again"))
+
+    H.eq(#live("conf/file.lua", root), 1, "a linked file")
+    H.eq(#live("nvim/deep/linked.lua", root), 1, "a file in a linked folder")
+    H.eq(#live("own.lua", root), 1, "a link back to the root is not walked")
+
+    local indexed
+    -- the index of this throwaway tree is not written
+    local json = {
+      write = function()
+        return true
+      end,
+    }
+    H.with_modules({ ["lib.nvim.fs.json"] = json }, function()
+      cache.setup({ roots = { root } })
+      cache.build_async(function()
+        indexed = #cache.search("conf/file.lua")
+      end)
+      H.truthy(H.wait(function()
+        return indexed ~= nil
+      end))
+      cache.setup({})
+    end)
+    H.eq(indexed, 1, "the index holds a linked file")
+  end)
+end

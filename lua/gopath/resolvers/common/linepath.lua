@@ -116,16 +116,20 @@ function M.resolve(text, opts)
     local lineno = cand.lineno
     local col = cand.col
 
-    -- 1) Try absolute path as-is
-    local norm = vim.fs.normalize(path)
-    local st = uv.fs_stat(norm)
+    -- 1) Try absolute path as-is: the literal name first, since `normalize` expands a file called `$HOME.md`
+    local norm = vim.fs.normalize(path, { expand_env = false })
+    local st = path:match("^/") and uv.fs_stat(norm)
+    if not (st and st.type == "file") then
+      norm = vim.fs.normalize(path)
+      st = uv.fs_stat(norm)
+    end
     if st and st.type == "file" then
       return make_result(norm, lineno, col, "linepath-absolute", 0.92)
     end
 
     -- 2) Try cwd-relative
     local cwd = (uv.cwd and uv.cwd()) or vim.fn.getcwd()
-    local rel = vim.fs.normalize(cwd .. "/" .. path)
+    local rel = vim.fs.normalize(cwd .. "/" .. path, { expand_env = false })
     st = uv.fs_stat(rel)
     if st and st.type == "file" then
       return make_result(rel, lineno, col, "linepath-relative", 0.88)
@@ -141,7 +145,7 @@ function M.resolve(text, opts)
     --     this only adds hits that previously failed.
     local bufdir = type(text) == "string" and (opts and opts.dir or "") or vim.fn.expand("%:p:h")
     if bufdir ~= "" then
-      local brel = vim.fs.normalize(bufdir .. "/" .. path)
+      local brel = vim.fs.normalize(bufdir .. "/" .. path, { expand_env = false })
       st = uv.fs_stat(brel)
       if st and st.type == "file" then
         return make_result(brel, lineno, col, "linepath-bufdir", 0.9)

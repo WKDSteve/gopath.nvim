@@ -113,6 +113,26 @@ function M.is_dir(p)
   return st ~= nil and st.type == "directory"
 end
 
+---`line` with every typographic sign (quotes, dashes, arrows, box lines, no-break space) blanked, byte positions kept.
+---A path token may then hold any byte from 128 up, the letters of `Übersicht.md`, and still ends at a `”`.
+---@param line string
+---@return string
+function M.blank_signs(line)
+  return (line:gsub("\226[\128-\191][\128-\191]", "   "):gsub("\194[\160-\191]", "  "))
+end
+
+---The type of a `fs_scandir` entry with a link followed: "file" or "directory" for what it points at. Also for a file
+---system that does not report types. Safe in a libuv callback.
+---@param full string
+---@param typ string|nil What `fs_scandir_next` reported
+---@return string|nil
+function M.entry_type(full, typ)
+  if typ == "file" or typ == "directory" then return typ end
+  if typ ~= nil and typ ~= "link" and typ ~= "unknown" then return typ end
+  local st = vim.uv.fs_stat(full)
+  return st and st.type
+end
+
 ---Return the set of entry names directly inside `dir`, or nil when unreadable.
 ---@internal
 ---@param dir string

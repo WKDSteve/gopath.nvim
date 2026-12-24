@@ -38,14 +38,15 @@ local M = {}
 ---@internal
 ---@return string|nil
 local function raw_token_at_cursor()
-  local line = vim.api.nvim_get_current_line()
+  local line = U.blank_signs(vim.api.nvim_get_current_line())
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1 -- convert to 1-based
 
   -- Characters valid inside a path token including env-var syntax.
   -- Backslash included for Windows paths.
   -- Parentheses are deliberately excluded: they delimit Markdown link URLs
   -- like [text]($VAR/path) and must not become part of the token.
-  local path_chars = "[%w/\\%.%-%_:~@%$%{%}]"
+  -- \128-\255: the bytes of a non-ASCII letter (`$HOME/Übersicht.md`).
+  local path_chars = "[%w/\\%.%-%_:~@%+%$%{%}\128-\255]"
 
   local start_col = col
   while start_col > 1 do

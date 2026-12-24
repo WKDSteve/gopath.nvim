@@ -1212,6 +1212,8 @@ return function(H)
       "--hidden",
       "--follow",
       "--no-ignore-vcs",
+      "--fixed-strings",
+      "--",
       "x.lua",
       root,
     })
@@ -1225,14 +1227,23 @@ return function(H)
     H.eq(argvs[1][1], "fdfind")
   end)
 
-  H.check("find: without fd it falls back to `rg --files -g <basename>`", function()
+  H.check("find: without fd it falls back to `rg --files --glob=<basename>`", function()
     local root = H.tmpdir()
     H.write(root .. "/deep/x.lua", { "" })
     local argvs = with_tools({ rg = true }, root .. "/deep/x.lua\n", function()
       local hits = finder.find("deep/x.lua", { roots = { root } })
       H.eq(#hits, 1)
     end)
-    H.same(argvs[1], { "rg", "--files", "--hidden", "-g", "x.lua", root })
+    H.same(argvs[1], {
+      "rg",
+      "--files",
+      "--hidden",
+      "--follow",
+      "--no-ignore-vcs",
+      "--glob=**/x.lua",
+      "--",
+      root,
+    })
   end)
 
   H.check("find: with no search tool at all, it says so and returns nothing", function()

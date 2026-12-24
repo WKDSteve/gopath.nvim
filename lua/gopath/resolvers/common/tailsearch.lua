@@ -241,6 +241,7 @@ end
 ---@return string tail, integer|nil line, integer|nil col
 function M.sanitize(raw)
   if type(raw) ~= "string" then return "", nil, nil end
+  raw = require("gopath.util.path").blank_signs(raw)
   raw = raw:gsub("[%)%]%.,;:]+$", "") -- trailing punctuation
 
   local base, l, c = raw:match("^(.-):(%d+):(%d+)$")
@@ -260,7 +261,7 @@ function M.sanitize(raw)
     :gsub("\\", "/")
     :gsub("[\"'" .. "`]+", "")
     :gsub("^%.*%/*", "") -- strip leading ellipsis / ./
-    :gsub("[^%w%._%-%/]+", "/")
+    :gsub("[^%w%._%-%/%+@\128-\255]+", "/")
     :gsub("/+", "/")
   return base, nil, nil
 end
