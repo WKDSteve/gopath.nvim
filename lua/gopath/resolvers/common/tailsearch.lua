@@ -307,6 +307,32 @@ local function whole_name(raw, tail)
   return whole
 end
 
+---The tail of a path as it is written in a text that holds nothing else: `../a b/c.md` -> `a b/c.md`. Unlike `sanitize`
+---it cuts nowhere inside the name.
+---@param text string
+---@return string
+function M.written_tail(text)
+  local tail = text:gsub("\\", "/"):gsub("[%)%]%.,;:]+$", "")
+  local cut
+  repeat
+    tail, cut = tail:gsub("^%.%.*/+", "")
+  until cut == 0
+  return (tail:gsub("^%.%.+", ""):gsub("^/+", ""))
+end
+
+---The index hits for `tail`. With `opts.literal` only by the suffixes that still hold its blank: the
+---rest of `my docs/plain.md` is any plain.md.
+---@internal
+---@param tail string
+---@param opts { max_components?: integer, literal?: boolean }
+---@return string[]
+local function indexed(tail, opts)
+  if not opts.literal then return M.cache_lookup(tail, opts.max_components) end
+  return first_in_cache(vim.tbl_filter(function(suffix)
+    return suffix:find("%s") ~= nil
+  end, M.suffix_candidates(tail, opts.max_components or 6)))
+end
+
 -- ── Sync resolution (pipeline) ───────────────────────────────────────────────
 
 ---Resolve `tail` without UI. Best-match is returned; ambiguous matches pick shortest.
@@ -354,13 +380,13 @@ end
 ---multi-second freeze that a live `vim.fs.find` walk would cause. Returns nil on
 ---a cache miss so the caller can fall back to `resolve_async`.
 ---@param tail string  already sanitized path tail
----@param opts { line?: integer, col?: integer, max_components?: integer }|nil
+---@param opts { line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
 ---@return table|nil  GopathResult
 function M.resolve_cached(tail, opts)
   if not tail or tail == "" then return nil end
   opts = opts or {}
   local rng = (opts.line and opts.line > 0) and { line = opts.line, col = opts.col or 1 } or nil
-  local cached = M.cache_lookup(tail, opts.max_components)
+  local cached = indexed(tail, opts)
   if #cached == 0 then return nil end
   return make_result(M.pick_best(cached), #cached == 1 and 0.85 or 0.72, rng)
 end
@@ -372,7 +398,7 @@ end
 ---exactly when the slow live search begins, so callers can show a progress
 ---message only when it is actually needed.
 ---@param tail string  already sanitized path tail
----@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer }|nil
+---@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
 ---@param on_done fun(result: table|nil)
 ---@param on_live_start fun()|nil
 function M.resolve_async(tail, opts, on_done, on_live_start)
@@ -385,7 +411,7 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
   local bufnr = vim.api.nvim_get_current_buf()
 
   -- 1) Cache fast path.
-  local cached = M.cache_lookup(tail, opts.max_components)
+  local cached = indexed(tail, opts)
   if #cached > 0 then
     on_done(make_result(M.pick_best(cached), #cached == 1 and 0.9 or 0.8, rng, bufnr))
     return

@@ -118,9 +118,82 @@ local function name_with_hash()
   return { path = path, line = tonumber(lnum) }
 end
 
+---The pairs that enclose a whole path in a text, as Lua patterns.
+local ENCLOSED =
+  { '()"([^"]+)"()', "()'([^']+)'()", "()`([^`]+)`()", "()(%b())()", "()<([^<>]+)>()" }
+
+---The file names with a blank that the cursor is in: `"docs/my notes.md"`, `[text](docs/my notes.md)`. The token ends at
+---the blank, so only what encloses a name says where it begins. An extension at its end is asked for.
+---@internal
+---@return GopathWrittenPath[]
+local function literal_names()
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  local out = {}
+  for _, pattern in ipairs(ENCLOSED) do
+    for from, text, to in line:gmatch(pattern) do
+      if col >= from and col < to then
+        text = vim.trim((text:gsub("^%((.*)%)$", "%1")))
+        local loc = LOC.parse_location(text)
+        if
+          loc.path:find("%s")
+          and loc.path:find("%.%w+$")
+          and not loc.path:find("://", 1, true)
+        then
+          out[#out + 1] = {
+            path = CROSS.to_forward(loc.path),
+            line = loc.line,
+            col = loc.col,
+            literal = true,
+          }
+        end
+      end
+    end
+  end
+  return out
+end
+
+---The first of `names` that is a file: from the working folder, from the buffer's folder, or in the index.
+---@internal
+---@param names GopathWrittenPath[]
+---@return GopathWrittenPath|nil
+local function find_literal(names)
+  local ts_cfg = require("gopath.config").get().tailsearch or {}
+  for _, name in ipairs(names) do
+    for _, path in ipairs({ name.path, vim.fn.expand("%:p:h") .. "/" .. name.path }) do
+      if U.exists(path) then return { path = path, line = name.line, col = name.col } end
+    end
+    if ts_cfg.enable ~= false then
+      local TS = require("gopath.resolvers.common.tailsearch")
+      local hit = TS.resolve_cached(
+        TS.written_tail(name.path),
+        { max_components = ts_cfg.max_components or 6, literal = true }
+      )
+      if hit and U.exists(hit.path) then
+        return { path = hit.path, line = name.line, col = name.col }
+      end
+    end
+  end
+  return nil
+end
+
+---The paths under the cursor as the text has them, for a search: the names with a blank, then the token. An absolute
+---path is not among them, it is where it says or nowhere.
+---@return GopathWrittenPath[]
+function M.written()
+  local out = literal_names()
+  local raw = P.expand_cfile()
+  -- `lua/x.lua:3: message`, `see lua/x.lua.`: the sign behind the path belongs to the text
+  local token = raw and parse_token((raw:gsub("[%.,;:]+$", "")))
+  if token then out[#out + 1] = token end
+  return vim.tbl_filter(function(name)
+    return not (name.path:match("^[/\\~]") or CROSS.has_drive(name.path))
+  end, out)
+end
+
 ---@return GopathResult|nil
 function M.resolve()
-  local parsed = name_with_hash()
+  local parsed = name_with_hash() or find_literal(literal_names())
   if not parsed then
     local raw = P.expand_cfile()
     parsed = raw and parse_token(raw)
@@ -222,6 +295,7 @@ function M.resolve()
     source = "builtin",
     confidence = exists and 0.75 or 0.3,
     exists = exists,
+    written = not exists and M.written() or nil,
   }
 end
 
