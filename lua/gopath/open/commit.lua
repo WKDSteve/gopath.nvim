@@ -66,9 +66,6 @@ local function select(items, title, format_item, on_choice)
   vim.ui.select(items, { prompt = title, format_item = format_item }, on_choice)
 end
 
----Close the window or buffer of a commit view with `q`.
----@param buf integer
----@param close fun()
 ---A check for the answer of git: is the user still in the window and buffer they asked from? What replaces the buffer
 ---of the current window must not replace another one.
 ---@return fun(): boolean
@@ -79,6 +76,9 @@ local function still_here()
   end
 end
 
+---Close the window or buffer of a commit view with `q`.
+---@param buf integer
+---@param close fun()
 local function map_close(buf, close)
   vim.keymap.set("n", "q", close, { buffer = buf, nowait = true, desc = "close the commit view" })
 end
@@ -169,6 +169,7 @@ end
 ---Open `resolved` (a `local` resolution) in `target`.
 ---@param resolved table  Lib.Git.CommitRefResolved
 ---@param target GopathCommitTarget
+---@param here fun(): boolean  is the user still where they asked?
 local function open_local(resolved, target, here)
   local cr = require("lib.nvim.git.commit_ref")
   if target == "web" then
@@ -205,6 +206,7 @@ end
 ---Resolve `commit` and act on the outcome. `again` is set after a fetch, so a second miss does not offer it again.
 ---@param commit { sha: string, repo?: string, to?: string, dir?: string }
 ---@param target GopathCommitTarget
+---@param here fun(): boolean  is the user still where they asked?
 ---@param again boolean|nil
 local function resolve_and_open(commit, target, here, again)
   local cr = require("lib.nvim.git.commit_ref")
