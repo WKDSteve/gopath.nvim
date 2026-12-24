@@ -38,6 +38,8 @@ function M.span()
   -- ecol is MAXCOL for a linewise selection; clamping keeps sub() in range.
   local i = math.min(scol + 1, #line + 1)
   local j = math.min(ecol + 1, #line + 1)
+  -- the mark is on the first byte of the last character
+  if j <= #line then j = j + vim.str_utf_end(line, j) end
   if j < i then
     i, j = j, i
   end
