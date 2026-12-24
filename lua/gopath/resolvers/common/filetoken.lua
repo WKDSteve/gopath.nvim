@@ -118,6 +118,30 @@ local function name_with_hash()
   return { path = path, line = tonumber(lnum) }
 end
 
+---The file under the cursor whose name holds a `%` or a `'` (`100%.md`, `it's.md`): the token stops there, so the
+---file `it` beside it would be opened instead. A `'` is mostly a quote and a `%` can be anything in a text, so the
+---name is taken only when a file has that very name.
+---@internal
+---@return table|nil
+local function name_with_sign()
+  local TOKEN = require("gopath.providers.token")
+  -- `a%b#c.md` is a name first, then `a%b` with an anchor
+  for _, signs in ipairs({ "#$%%'", "$%%'" }) do
+    local token = TOKEN.extract_at_cursor(signs)
+    if token and token:find("[%%']") then
+      local bare = token:gsub("^'(.*)'(:[%d:]+)$", "%1%2"):gsub("^'(.*)'$", "%1")
+      local loc = LOC.parse_location((bare:gsub("[%.,;:]+$", "")))
+      local name = CROSS.to_forward(loc.path or "")
+      if name:find("[%%']") then
+        for _, path in ipairs({ name, vim.fn.expand("%:p:h") .. "/" .. name }) do
+          if U.exists(path) then return { path = path, line = loc.line, col = loc.col } end
+        end
+      end
+    end
+  end
+  return nil
+end
+
 ---The pairs that enclose a whole path in a text, as Lua patterns.
 local ENCLOSED =
   { '()"([^"]+)"()', "()'([^']+)'()", "()`([^`]+)`()", "()(%b())()", "()<([^<>]+)>()" }
@@ -253,7 +277,7 @@ end
 ---@return GopathResult|nil
 function M.resolve()
   local literals = literal_names()
-  local parsed = name_with_hash() or find_literal(literals)
+  local parsed = name_with_hash() or name_with_sign() or find_literal(literals)
   if not parsed then
     local raw = P.expand_cfile()
     parsed = raw and parse_token(raw)
