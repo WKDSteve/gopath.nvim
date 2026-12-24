@@ -91,8 +91,8 @@ function M.goto_at_cursor(kind)
   kind = kind or "edit"
   local res, err = RESOLVE.resolve_at_cursor({})
 
-  -- A folder is a target of the file manager only, and it is there: no search for a file of that name.
-  if kind == "explorer" then
+  -- A folder is a target of the file manager and the tree only, and it is there: no search for a file of that name.
+  if kind == "explorer" or kind == "filetree" then
     local folder, whole = require("gopath.resolvers.common.filetoken").folder()
     if folder and (whole or not res or res.exists == false) then
       return open_for_kind(folder, kind)
