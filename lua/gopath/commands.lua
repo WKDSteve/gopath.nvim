@@ -75,6 +75,9 @@ local function finish_open(res, kind)
   open_for_kind(res, kind or "edit")
 end
 
+---Number of the latest background search of `goto_at_cursor`.
+local search_seq = 0
+
 ---Resolve and open with the specified window mode.
 ---
 ---The synchronous pipeline only consults instant sources (help, env, rtp, and
@@ -130,6 +133,11 @@ function M.goto_at_cursor(kind)
     return
   end
 
+  -- The walk can take seconds: its answer belongs to this window and buffer, and to the latest question.
+  search_seq = search_seq + 1
+  local seq = search_seq
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+
   TS.resolve_async(tail, {
     roots = ts_cfg.roots,
     limit = ts_cfg.limit or 100,
@@ -138,6 +146,11 @@ function M.goto_at_cursor(kind)
     col = col,
   }, function(found)
     vim.schedule(function()
+      if seq ~= search_seq then return end
+      if vim.api.nvim_get_current_win() ~= win or vim.api.nvim_get_current_buf() ~= buf then
+        if found then LOG.info("found, but not opened here: " .. tostring(found.path)) end
+        return
+      end
       if found then return finish_open(found, kind) end
       -- Live search missed → fall back to whatever the sync pass produced
       -- (drives the alternate / nearest-folder fallbacks on the original path).
