@@ -105,7 +105,7 @@ return function(H)
     end
   )
 
-  H.check("gM on a folder reveals the folder, whatever its name holds", function()
+  H.check("gM and gT on a folder reveal the folder, whatever its name holds", function()
     local root = H.tmpdir()
     H.write(root .. "/two", { "" })
     local revealed
@@ -116,13 +116,25 @@ return function(H)
           return true
         end,
       },
+      ["gopath.util.filetree"] = {
+        adapter = function()
+          return {
+            open_reveal = function(path)
+              revealed = path
+              return true
+            end,
+          }
+        end,
+      },
     }, function()
       for _, name in ipairs({ "plain", "two words", "a$HOME", "a#1", "100%", "it's" }) do
         vim.fn.mkdir(root .. "/" .. name, "p")
         H.line_at('see "' .. root .. "/" .. name .. '/" now', name)
-        revealed = nil
-        require("gopath.commands").goto_at_cursor("explorer")
-        H.eq((tostring(revealed):gsub("\\", "/")), root .. "/" .. name)
+        for _, kind in ipairs({ "explorer", "filetree" }) do
+          revealed = nil
+          require("gopath.commands").goto_at_cursor(kind)
+          H.eq((tostring(revealed):gsub("\\", "/")), root .. "/" .. name, kind)
+        end
       end
     end)
   end)

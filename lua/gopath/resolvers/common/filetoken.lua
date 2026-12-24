@@ -245,8 +245,8 @@ function M.written()
   end, out)
 end
 
----The folder under the cursor, for the file manager: every other target is a file, so `resolve` answers "not there"
----for a folder. Looked up like a file: from the working folder, then from the buffer's folder.
+---The folder under the cursor, for the file manager and filetree.nvim: every other target is a file, so `resolve`
+---answers "not there" for a folder. Looked up like a file: from the working folder, then from the buffer's folder.
 ---@return GopathResult|nil
 ---@return boolean whole  the name holds a blank or a sign at which the token ends: a file found by the token is another
 function M.folder()
