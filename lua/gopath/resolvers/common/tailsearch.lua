@@ -247,13 +247,23 @@ function M.sanitize(raw)
 
   local base, l, c = raw:match("^(.-):(%d+):(%d+)$")
   if base then
-    base = base:gsub("\\", "/"):gsub("[\"'" .. "`]+", ""):gsub("^%.*%/*", "")
+    base = base
+      :gsub("\\", "/")
+      :gsub("[\"'" .. "`]+", "")
+      :gsub("^%.%.+/*", "")
+      :gsub("^%./+", "")
+      :gsub("^/+", "")
     return base, tonumber(l), tonumber(c)
   end
 
   base, l = raw:match("^(.-):(%d+)$")
   if base then
-    base = base:gsub("\\", "/"):gsub("[\"'" .. "`]+", ""):gsub("^%.*%/*", "")
+    base = base
+      :gsub("\\", "/")
+      :gsub("[\"'" .. "`]+", "")
+      :gsub("^%.%.+/*", "")
+      :gsub("^%./+", "")
+      :gsub("^/+", "")
     return base, tonumber(l), nil
   end
 
@@ -261,7 +271,9 @@ function M.sanitize(raw)
     :gsub("^%u:/", "") -- drop Windows drive letter
     :gsub("\\", "/")
     :gsub("[\"'" .. "`]+", "")
-    :gsub("^%.*%/*", "") -- strip leading ellipsis / ./
+    :gsub("^%.%.+/*", "")
+    :gsub("^%./+", "")
+    :gsub("^/+", "") -- strip leading ellipsis / ./
     :gsub("[^%w%._%-%/%+@\128-\255]+", "/")
     :gsub("/+", "/")
   return base, nil, nil
