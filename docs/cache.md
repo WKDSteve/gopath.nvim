@@ -181,6 +181,16 @@ needs no external tools (`fd`/`rg` are used only by the synchronous
   index that changes during a save is saved after it. Quitting gives up a
   running save: the file of before stays, with its age, and the next session
   rebuilds once that is older than `max_cache_age`.
+- **Loading:** the first jump of a session (`gF` and the like, `:Gopath
+  probe`, check, copy) reads the file in pieces of 64 KiB and waits for it
+  without holding up the editor (in one go it took 40 ms at 22,000 paths and
+  670 ms at 300,000). Then what is under the cursor is resolved again; nothing
+  happens when the cursor, the text or the buffer is another by then, or when
+  a newer jump was asked for. `resolve_at_cursor()` has to answer at once and
+  still reads the file in one go when it is the first to need it: that is the
+  context menu, and other plugins (hover.nvim, images.nvim). A file that is
+  locked, as on Windows while another editor replaces it, is opened again for
+  half a second.
 - **Pruning:** every distinct root set owns a file, so every new working
   directory would leave one behind. After each successful write, the
   `gopath_fs_cache*.json` files next to the live one that nobody has rewritten

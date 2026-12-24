@@ -20,11 +20,9 @@ return function(H)
   local function probe(raw, index, root)
     local done, res = false, nil
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function(suffix)
-          return index[suffix] or {}
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function(suffix)
+        return index[suffix] or {}
+      end),
     }, function()
       TS.probe(raw, { roots = { root }, ask = false }, function(r)
         done, res = true, r

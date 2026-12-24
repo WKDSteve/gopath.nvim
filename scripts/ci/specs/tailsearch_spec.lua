@@ -252,12 +252,10 @@ return function(H)
   ---@return table module, string[] queried
   local function fake_cache(answers)
     local queried = {}
-    return {
-      search = function(tail)
-        queried[#queried + 1] = tail
-        return answers[tail] or {}
-      end,
-    },
+    return H.fake_index(function(tail)
+      queried[#queried + 1] = tail
+      return answers[tail] or {}
+    end),
       queried
   end
 

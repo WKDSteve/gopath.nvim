@@ -75,22 +75,55 @@ local function finish_open(res, kind)
   open_for_kind(res, kind or "edit")
 end
 
----Number of the latest background search of `goto_at_cursor`.
+---Number of the latest jump (`goto_at_cursor`, `probe_selection`); an older one that is still searching opens nothing.
 local search_seq = 0
 
----Resolve and open with the specified window mode.
----
----The synchronous pipeline only consults instant sources (help, env, rtp, and
----the in-memory truncated-path cache). When it cannot find an existing file,
----the expensive filesystem search runs ASYNCHRONOUSLY so the UI never freezes:
----a "Dateisuche läuft…" message is shown and the buffer opens once a match is
----found.
----@param kind string  "edit"|"window"|"vsplit"|"tab"|"explorer"|"filetree"
----@see M.probe_selection
-function M.goto_at_cursor(kind)
-  kind = kind or "edit"
-  local res, err = RESOLVE.resolve_at_cursor({})
+---Number of the latest question to `resolve_here`.
+local ask_seq = 0
 
+---Where the user is now.
+---@return fun(): boolean still_here Whether they are there when it is called
+local function mark_place()
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local pos, tick = vim.api.nvim_win_get_cursor(win), vim.api.nvim_buf_get_changedtick(buf)
+  return function()
+    return vim.api.nvim_get_current_win() == win
+      and vim.api.nvim_get_current_buf() == buf
+      and vim.api.nvim_buf_get_changedtick(buf) == tick
+      and vim.deep_equal(vim.api.nvim_win_get_cursor(win), pos)
+  end
+end
+
+---Resolve what is under the cursor, and call `fn` with it: at once, unless the path index is needed and not in memory
+---yet. Then the index is read first while the editor stays usable, and what is under the cursor is resolved again. A
+---newer question, or a cursor that has moved on meanwhile, ends it: the answer would be about another place.
+---@param fn fun(res: GopathResult|nil, err: string|nil)
+local function resolve_here(fn)
+  ask_seq = ask_seq + 1
+  local seq = ask_seq
+  local cache = require("gopath.truncated.cache")
+  local missed, res, err = cache.deferred(function()
+    return RESOLVE.resolve_at_cursor({})
+  end)
+  if not missed then return fn(res, err) end
+
+  local still_here = mark_place()
+  cache.ready(function()
+    if seq ~= ask_seq then return end
+    if not still_here() then
+      LOG.info("the cursor moved while the path index was read: nothing done")
+      return
+    end
+    fn(RESOLVE.resolve_at_cursor({}))
+  end)
+end
+
+---Open what `goto_at_cursor` resolved, or search for it.
+---@param res GopathResult|nil
+---@param err string|nil
+---@param kind string
+---@param seq integer  number of the jump
+local function goto_result(res, err, kind, seq)
   -- A task id that names several tasks (open and finished, or in two vaults):
   -- ask, and open the one picked. A dismissed picker opens nothing.
   if res and res.alternatives and #res.alternatives > 1 then
@@ -149,8 +182,6 @@ function M.goto_at_cursor(kind)
   end
 
   -- The walk can take seconds: its answer belongs to this window and buffer, and to the latest question.
-  search_seq = search_seq + 1
-  local seq = search_seq
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
 
   local function answer(found)
@@ -192,20 +223,38 @@ function M.goto_at_cursor(kind)
   search(1)
 end
 
+---Resolve and open with the specified window mode.
+---
+---The synchronous pipeline only consults instant sources (help, env, rtp, and
+---the in-memory truncated-path cache). When it cannot find an existing file,
+---the expensive filesystem search runs ASYNCHRONOUSLY so the UI never freezes:
+---a "Dateisuche läuft…" message is shown and the buffer opens once a match is
+---found.
+---@param kind string  "edit"|"window"|"vsplit"|"tab"|"explorer"|"filetree"
+---@see M.probe_selection
+function M.goto_at_cursor(kind)
+  search_seq = search_seq + 1
+  local seq = search_seq
+  resolve_here(function(res, err)
+    if seq == search_seq then goto_result(res, err, kind or "edit", seq) end
+  end)
+end
+
 ---Open the commit hash under the cursor, asking where (web, float, split, vsplit, tab, current).
 ---@param target GopathCommitTarget|nil  skip the question
 function M.ask_commit(target)
-  local res = RESOLVE.resolve_at_cursor({})
-  if not res or res.kind ~= "commit" then
-    LOG.warn("no commit hash under the cursor")
-    return
-  end
-  local OC = require("gopath.open.commit")
-  if target then
-    OC.open(res, target)
-  else
-    OC.ask(res)
-  end
+  resolve_here(function(res)
+    if not res or res.kind ~= "commit" then
+      LOG.warn("no commit hash under the cursor")
+      return
+    end
+    local OC = require("gopath.open.commit")
+    if target then
+      OC.open(res, target)
+    else
+      OC.ask(res)
+    end
+  end)
 end
 
 ---Check whether the path under cursor exists, without opening it.
@@ -213,77 +262,79 @@ end
 ---if `create_on_missing.enable = false` — this is an explicit user action)
 ---and jumps into the freshly created file on confirmation.
 function M.check_under_cursor()
-  local res, err = RESOLVE.resolve_at_cursor({})
-  if not res or not res.path then
-    LOG.warn("no match to check: " .. (err or "unknown"))
-    return
-  end
+  resolve_here(function(res, err)
+    if not res or not res.path then
+      LOG.warn("no match to check: " .. (err or "unknown"))
+      return
+    end
 
-  if res.kind == "help" then
-    LOG.info("help target — nothing to check: " .. tostring(res.subject))
-    return
-  end
+    if res.kind == "help" then
+      LOG.info("help target — nothing to check: " .. tostring(res.subject))
+      return
+    end
 
-  if res.kind == "url" then
-    LOG.info("URL — nothing to check on disk: " .. res.path)
-    return
-  end
+    if res.kind == "url" then
+      LOG.info("URL — nothing to check on disk: " .. res.path)
+      return
+    end
 
-  if res.exists ~= false then
-    LOG.info("exists: " .. res.path)
-    return
-  end
+    if res.exists ~= false then
+      LOG.info("exists: " .. res.path)
+      return
+    end
 
-  local CREATE = require("gopath.create")
-  CREATE.offer(res, function(created_res)
-    OPEN.open(created_res, "edit")
-  end, { force = true })
+    local CREATE = require("gopath.create")
+    CREATE.offer(res, function(created_res)
+      OPEN.open(created_res, "edit")
+    end, { force = true })
+  end)
 end
 
 ---Copy the resolved location to the system clipboard as "path:line:col".
 function M.copy_location()
-  local res, err = RESOLVE.resolve_at_cursor({})
-  if not res then
-    LOG.warn("no match to copy: " .. (err or "unknown"))
-    return
-  end
-
-  local l = res.range and res.range.line or 1
-  local c = res.range and res.range.col or 1
-
-  -- A URL has no line/col to append -- copy it verbatim so the clipboard
-  -- content stays pasteable into a browser.
-  --
-  -- Both branches go through lib.nvim's verified writer rather than a bare
-  -- vim.fn.setreg("+", ...): that call does not raise when there is no
-  -- clipboard provider (or the build itself reports has("clipboard") == 0)
-  -- -- it silently does nothing -- so a bare call was never proof anything
-  -- actually reached the clipboard. Its own return value is checked here
-  -- for the same reason: claiming "copied to clipboard" regardless of it
-  -- would just move the same lie up one level.
-  local copy = require("lib.nvim.cross.copy_to_clipboard")
-  local text
-  if res.kind == "url" or res.kind == "commit" then
-    text = tostring(res.path or "?")
-  else
-    local left
-    if res.kind == "help" then
-      left = ("<help:%s>"):format(res.subject or "?")
-    else
-      left = tostring(res.path or "?")
+  resolve_here(function(res, err)
+    if not res then
+      LOG.warn("no match to copy: " .. (err or "unknown"))
+      return
     end
-    text = ("%s:%d:%d"):format(left, l, c)
-  end
 
-  -- The callback form returns at once: without a provider the system tool
-  -- (PowerShell Set-Clipboard, ...) runs in the background instead of
-  -- freezing the editor for up to 700 ms. The verdict arrives on a later tick.
-  copy(text, function(ok)
-    if ok then
-      LOG.info("copied to clipboard")
+    local l = res.range and res.range.line or 1
+    local c = res.range and res.range.col or 1
+
+    -- A URL has no line/col to append -- copy it verbatim so the clipboard
+    -- content stays pasteable into a browser.
+    --
+    -- Both branches go through lib.nvim's verified writer rather than a bare
+    -- vim.fn.setreg("+", ...): that call does not raise when there is no
+    -- clipboard provider (or the build itself reports has("clipboard") == 0)
+    -- -- it silently does nothing -- so a bare call was never proof anything
+    -- actually reached the clipboard. Its own return value is checked here
+    -- for the same reason: claiming "copied to clipboard" regardless of it
+    -- would just move the same lie up one level.
+    local copy = require("lib.nvim.cross.copy_to_clipboard")
+    local text
+    if res.kind == "url" or res.kind == "commit" then
+      text = tostring(res.path or "?")
     else
-      LOG.warn("could not copy to clipboard: no provider and no external tool found")
+      local left
+      if res.kind == "help" then
+        left = ("<help:%s>"):format(res.subject or "?")
+      else
+        left = tostring(res.path or "?")
+      end
+      text = ("%s:%d:%d"):format(left, l, c)
     end
+
+    -- The callback form returns at once: without a provider the system tool
+    -- (PowerShell Set-Clipboard, ...) runs in the background instead of
+    -- freezing the editor for up to 700 ms. The verdict arrives on a later tick.
+    copy(text, function(ok)
+      if ok then
+        LOG.info("copied to clipboard")
+      else
+        LOG.warn("could not copy to clipboard: no provider and no external tool found")
+      end
+    end)
   end)
 end
 
@@ -381,11 +432,27 @@ function M.probe_selection(opts)
   local ts_cfg = cfg.tailsearch or {}
   local TS = require("gopath.resolvers.common.tailsearch")
 
+  search_seq = search_seq + 1
+  local seq = search_seq
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+
   TS.probe(raw, {
     roots = opts.roots or ts_cfg.roots,
     max_components = opts.max_components or ts_cfg.max_components or 6,
     limit = ts_cfg.limit or 100,
     ask = opts.ask ~= false and ts_cfg.ask_on_ambiguous ~= false,
+    -- Asked before the picker opens: that one takes the focus itself.
+    wanted = function(matches)
+      if seq ~= search_seq then return false end
+      if
+        vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf
+        or #matches == 0
+      then
+        return true
+      end
+      LOG.info("found, but not opened here: " .. matches[1])
+      return false
+    end,
   }, function(res, reason)
     if reason == "cancelled" then
       -- The user dismissed the disambiguation picker: not a failed search.

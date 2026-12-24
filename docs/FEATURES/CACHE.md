@@ -48,7 +48,7 @@ broken toward the shortest absolute path, or a `vim.ui.select` picker when
 
 The in-memory index (`state.paths`) is mirrored to a versioned JSON file
 at `stdpath("cache") .. "/gopath_fs_cache_<hash>.json"` (one file per set of
-scan roots), read by the first lookup of a session that needs it, and
+scan roots), read in pieces by the first jump of a session that needs it, and
 rewritten after every rebuild. It is **not** read during `setup()`: that was
 about 30 ms of the `VeryLazy` wave in the startup analysis of 2026-09-26
 (40–60 ms for `load_from_disk` on a 26.4k-path index, measured 2026-10-22), for

@@ -28,11 +28,9 @@ return function(H)
   local function answer(hits, ask, finder)
     local done, res = false, nil
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function()
-          return hits
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function()
+        return hits
+      end),
       ["gopath.truncated.finder"] = finder or require("gopath.truncated.finder"),
     }, function()
       ask(require("gopath.resolvers.common.tailsearch"), function(r)

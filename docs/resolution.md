@@ -72,7 +72,11 @@ lets phases 3.5–4 try first.
 > `tailsearch.resolve_cached` — a **cache-only, non-blocking** lookup. They never
 > run a live filesystem walk inside this synchronous pipeline. That keeps the
 > pipeline instant; the (potentially slow) live search is deferred to the
-> command layer (next section).
+> command layer (next section). The index itself is read from disk by the first
+> lookup of a session: the command layer runs the pipeline in
+> `truncated.cache.deferred`, reads the index without holding up the editor
+> (`cache.ready`) and runs the pipeline again. A direct call of
+> `resolve_at_cursor` waits for the read.
 
 ---
 

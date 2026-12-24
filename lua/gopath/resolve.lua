@@ -179,6 +179,10 @@ function M.resolve_at_cursor(opts)
   end
   local filetoken_fallback = held.fallback
 
+  -- The index is not in memory yet, and the caller (`gopath.commands`) asks again when it is.
+  local index = package.loaded["gopath.truncated.cache"]
+  if index and index.missed() then return nil, "index-loading" end
+
   -- 4. Language-specific pipeline
   local lang = cfg.languages[ft]
 
