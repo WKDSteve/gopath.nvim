@@ -450,6 +450,12 @@ return function(H)
           H.eq(#asked, 0, "a picked alternate and a web address are not asked about")
           H.eq(#opened, 2)
 
+          H.with_modules({ ["lib.nvim.fs.open.ask_program"] = false }, function()
+            open_link("tool.exe")
+            H.eq(#asked, 0, "without lib.nvim's module nothing is asked")
+            H.eq(#opened, 1, "and it is opened as before")
+          end)
+
           uis = {}
           open_link("tool.exe")
           H.eq(#asked + #opened, 0, "without a user interface it is refused")

@@ -102,7 +102,8 @@ and not opened by any of them (`lib.nvim.fs.open.is_program`; without that
 module no `file:` link is opened).
 
 A path in the text that leads to a file the system would run (`.exe`, `.lnk`, on
-Linux and macOS anything with an executable bit) is asked about first: the
+Linux and macOS a file with an executable bit that is no document, image, sound
+or video) is asked about first: the
 question shows the full path and starts on "No". That is only about files that
 go to the system; a script opens in the editor as ever, and an alternate you
 picked from the list is not asked about.
