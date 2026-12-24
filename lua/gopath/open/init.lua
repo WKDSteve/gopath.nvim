@@ -43,6 +43,22 @@ local function jump_to_range(range)
   vim.cmd("normal! zz")
 end
 
+---Show the file `target` in the current window.
+---@private
+---@param target string
+---@return nil
+local function edit(target)
+  -- On Windows `fnameescape` leaves a `$` alone (a backslash is a separator there), and `:edit` would then open
+  -- `docs/$HOME.md` under the value of the variable. A buffer is made for the name as it is.
+  if target:find("$", 1, true) and vim.fn.fnameescape("$") == "$" then
+    local buf = vim.fn.bufadd(target)
+    vim.cmd.buffer(buf)
+    vim.bo[buf].buflisted = true
+    return
+  end
+  vim.cmd.edit(vim.fn.fnameescape(target))
+end
+
 ---Open a resolved location in the specified window mode.
 ---@param res  GopathResult
 ---@param mode GopathOpenMode|nil  defaults to "edit"
@@ -150,7 +166,7 @@ function M.open(res, mode)
 
   -- Hand the OS / editor an OS-native path (backslashes on Windows) via lib.nvim.
   local target = CROSS.to_native(res.path)
-  local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target))
+  local ok, err = pcall(edit, target)
   if not ok then
     if placed then
       -- nothing to show in the window that was made for it
