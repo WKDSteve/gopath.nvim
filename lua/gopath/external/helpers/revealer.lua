@@ -43,10 +43,8 @@ local function detect_os()
   return "unknown"
 end
 
----Minimal per-OS reveal, used only when lib.nvim is absent. Unlike
----lib.nvim's reveal_in_fm this never highlights the file inside its parent
----directory — that trick needs platform-specific handling this fallback
----deliberately doesn't carry.
+---Minimal per-OS reveal, used when lib.nvim is absent or its reveal_in_fm
+---failed.
 ---@internal
 ---@param path string
 ---@return boolean success
@@ -58,9 +56,19 @@ local function minimal_fallback_reveal(path)
   elseif os_type == "linux" then
     cmd = { "xdg-open", vim.fn.fnamemodify(path, ":h") }
   elseif os_type == "windows" then
-    -- `/select,` and the path form a single argument; a space after the
-    -- comma makes explorer.exe drop the path and open Documents instead.
-    cmd = { "explorer.exe", "/select," .. path:gsub("/", "\\") }
+    -- Selecting the file takes a command line an argv list cannot give (`/select,"<path>"`);
+    -- lib.nvim has it in one place. Without it the folder is opened.
+    local has_explorer, explorer = pcall(require, "lib.nvim.cross.reveal_in_fm.explorer")
+    if has_explorer then
+      local ok, err = explorer.select(path)
+      if ok then
+        LOG.info(string.format("Revealing in file manager: %s", vim.fn.fnamemodify(path, ":t")))
+      else
+        LOG.error("Failed to start file manager: " .. tostring(err))
+      end
+      return ok
+    end
+    cmd = { "explorer.exe", (vim.fn.fnamemodify(path, ":h"):gsub("/", "\\")) }
   else
     LOG.error("Unsupported operating system for file-manager reveal")
     return false
