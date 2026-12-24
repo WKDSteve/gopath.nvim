@@ -182,6 +182,7 @@ and the 8 in `headless_tests.lua`.
 | `path_names_spec` | names that are ordinary on Linux: non-ASCII letters, `$HOME.md`, `a#b.md`, `[x]+.md`, two names that differ in case only, linked files and folders, through the resolvers, the index and the live search |
 | `env_shorten_links_spec`, `selection_umlaut_spec` | shortening a line leaves anchors, short links and half a letter alone |
 | `dollar_names_spec`, `dotfile_tail_spec`, `index_deleted_spec` | names with a `$`, dotfiles, and files that are gone since the index was built |
+| `literal_names_spec` | a selected name with a `$` or a blank: the live search, the index, and opening it where `fnameescape` leaves the `$` alone |
 | `late_search_spec`, `commit_late_spec` | a late answer of the search or of git does not take over another buffer |
 | `lsp_columns_spec`, `unsaved_target_spec` | the position of a definition: the encoding of the server, unsaved edits |
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |

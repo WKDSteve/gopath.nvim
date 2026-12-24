@@ -175,21 +175,17 @@ function M.pick_best(matches)
   return best
 end
 
----Look up `tail` in the in-memory truncated-path cache (instant, non-blocking).
----Tries path suffixes longest-first so a truncated leading segment (e.g. the
----"...a" fragment left of "AppData") is dropped until a match is found.
----Returns an empty list when the cache is disabled, empty, or still building.
----@param tail string
----@param max_components integer|nil  longest suffix to try (default 6)
+---The index hits of the first of `suffixes` that has any.
+---@internal
+---@param suffixes string[]  longest first
 ---@return string[]  normalized absolute paths
-function M.cache_lookup(tail, max_components)
-  if type(tail) ~= "string" or tail == "" then return {} end
+local function first_in_cache(suffixes)
   local ok, cache = pcall(require, "gopath.truncated.cache")
   if not ok then return {} end
 
   -- Longest (most specific) suffix first; return on the first one that hits so
   -- we never fall through to an over-broad single-filename match.
-  for _, suf in ipairs(M.suffix_candidates(tail, max_components or 6)) do
+  for _, suf in ipairs(suffixes) do
     local ok2, hits = pcall(cache.search, suf)
     if ok2 and type(hits) == "table" and #hits > 0 then
       local out = {}
@@ -201,6 +197,18 @@ function M.cache_lookup(tail, max_components)
     end
   end
   return {}
+end
+
+---Look up `tail` in the in-memory truncated-path cache (instant, non-blocking).
+---Tries path suffixes longest-first so a truncated leading segment (e.g. the
+---"...a" fragment left of "AppData") is dropped until a match is found.
+---Returns an empty list when the cache is disabled, empty, or still building.
+---@param tail string
+---@param max_components integer|nil  longest suffix to try (default 6)
+---@return string[]  normalized absolute paths
+function M.cache_lookup(tail, max_components)
+  if type(tail) ~= "string" or tail == "" then return {} end
+  return first_in_cache(M.suffix_candidates(tail, max_components or 6))
 end
 
 ---Build a GopathResult for a resolved path.
@@ -274,9 +282,29 @@ function M.sanitize(raw)
     :gsub("^%.%.+/*", "")
     :gsub("^%./+", "")
     :gsub("^/+", "") -- strip leading ellipsis / ./
-    :gsub("[^%w%._%-%/%+@\128-\255]+", "/")
+    :gsub("[^%w%._%-%/%+@$\128-\255]+", "/")
     :gsub("/+", "/")
   return base, nil, nil
+end
+
+---The tail of `raw` with every blank and sign kept, for a name like `my notes.md`: `sanitize` cuts there, which is
+---right for a path inside a sentence. nil when that is the same tail (nothing to cut, or a `:line` behind the path).
+---@internal
+---@param raw string
+---@param tail string  what `sanitize` made of `raw`
+---@return string|nil
+local function whole_name(raw, tail)
+  local whole = vim
+    .trim(require("gopath.util.path").blank_signs(raw))
+    :gsub("[%)%]%.,;:]+$", "")
+    :gsub("^%u:/", "")
+    :gsub("\\", "/")
+    :gsub("[\"'`]+", "")
+    :gsub("^%.%.+/*", "")
+    :gsub("^%./+", "")
+    :gsub("^/+", "")
+  if whole == "" or whole == tail or whole:find(":%d+$") then return nil end
+  return whole
 end
 
 -- ── Sync resolution (pipeline) ───────────────────────────────────────────────
@@ -477,8 +505,17 @@ function M.probe(raw, opts, on_done)
     end)
   end
 
-  -- 1) Cache fast path (instant).
-  local cached = M.cache_lookup(tail, max_comp)
+  -- 1) Cache fast path (instant). The name as it is written comes first; of its suffixes only those the cut tail does
+  --    not have, so that `see lua/x.lua` still looks for lua/x.lua before any x.lua.
+  local whole = whole_name(raw, tail)
+  local cached = {}
+  if whole then
+    local cut = M.suffix_candidates(tail, max_comp)
+    cached = first_in_cache(vim.tbl_filter(function(suffix)
+      return not vim.list_contains(cut, suffix)
+    end, M.suffix_candidates(whole, max_comp)))
+  end
+  if #cached == 0 then cached = M.cache_lookup(tail, max_comp) end
   if #cached > 0 then
     finish(cached, 0.85)
     return
@@ -490,7 +527,14 @@ function M.probe(raw, opts, on_done)
     on_done(nil)
     return
   end
-  finder.find_async(tail, { roots = roots, limit = limit }, function(hits)
+  local search = { roots = roots, limit = limit }
+  finder.find_async(whole or tail, search, function(hits)
+    if whole and #(hits or {}) == 0 then
+      finder.find_async(tail, search, function(cut_hits)
+        finish(cut_hits or {}, 0.85)
+      end)
+      return
+    end
     finish(hits or {}, 0.85)
   end)
 end
