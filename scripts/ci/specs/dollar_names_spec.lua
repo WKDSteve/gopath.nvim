@@ -3,11 +3,10 @@
 
 ---@param H table
 return function(H)
-  if vim.fn.has("win32") == 1 then return end
-
   H.check("the index, the live search and the language resolvers keep the name", function()
-    local root = vim.uv.fs_realpath(H.tmpdir())
-    local file = H.write(root .. "/docs/$HOME.md", { "" })
+    local root = vim.fs.normalize(vim.uv.fs_realpath(H.tmpdir()), { expand_env = false })
+    local file = root .. "/docs/$HOME.md"
+    H.write(file, { "" })
     local TS = require("gopath.resolvers.common.tailsearch")
     H.with_modules({
       ["gopath.truncated.cache"] = {
