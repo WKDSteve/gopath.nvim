@@ -28,6 +28,9 @@
 ---     find. The "lsp" language provider is skipped (treesitter/builtin
 ---     stay) -- see `MENU_RESOLVE_OPTS` for why.
 ---
+--- `gF` takes any word for the name of a file that may be created; the menu
+--- does so only for a text with a slash or a file extension.
+---
 --- Self-gating: an empty list / nil submenu when ui.nvim is absent, or
 --- nothing resolves under the cursor/selection -- so a host can safely
 --- `vim.list_extend` `M.items()` unconditionally, or skip the fly-out
@@ -101,8 +104,8 @@ end
 ---language pipeline skips the "lsp" provider. `resolve_at_cursor` would
 ---otherwise try an LSP request (up to `lsp_timeout_ms`, 200ms by default)
 ---*synchronously* whenever nothing cheaper already matched -- i.e. most
----right-clicks on ordinary code, since help/url/env/filetoken/linepath all
----come up empty there. gopath's own docs/FEATURES/INTEGRATIONS.md documents
+---right-clicks on ordinary code, where help/url/env/filetoken/linepath come
+---up empty and only the last resort (the bare word as a file name) is left. gopath's own docs/FEATURES/INTEGRATIONS.md documents
 ---this exact cost for hover.nvim's CursorHold trigger, worked around with a
 ---caller-side gate; a context menu is at least as latency-sensitive as a
 ---hover, and unlike CursorHold it fires on every click, not after idling.
@@ -117,6 +120,28 @@ end
 ---@type GopathResolveOpts
 local MENU_RESOLVE_OPTS = { order = { "treesitter", "builtin" } }
 
+---Whether `res` is a missing file only because some word has to be one: a
+---plain word is not worth a menu entry, a text with a slash (on Windows also
+---a backslash) or a file extension is.
+---@internal
+---@param res GopathResult
+---@return boolean
+local function plain_word(res)
+  if res.exists then return false end
+  local text = (res.written and res.written[1] or {}).path
+  if res.source == "builtin-fallback" then
+    text = res.path
+    -- the last resort did not look at the disk: `Makefile`, `LICENSE`
+    local U = require("gopath.util.path")
+    if text and (U.exists(text) or U.exists(vim.fn.expand("%:p:h") .. "/" .. text)) then
+      return false
+    end
+  end
+  if not text then return false end
+  if text:find("/", 1, true) or text:find("%.%w*%a%w*$") then return false end
+  return not (vim.fn.has("win32") == 1 and text:find("\\", 1, true))
+end
+
 ---What a right-click here would act on.
 ---@internal
 ---@return GopathResult|nil
@@ -128,7 +153,7 @@ local function resolve_here()
   end
 
   local ok, res = pcall(require("gopath.resolve").resolve_at_cursor, MENU_RESOLVE_OPTS)
-  return ok and res or nil
+  return ok and res and not plain_word(res) and res or nil
 end
 
 ---Whether a host that asks first (ui.nvim's `ui.menu`) may show the "Paths"

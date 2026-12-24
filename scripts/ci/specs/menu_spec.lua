@@ -170,6 +170,43 @@ return function(H)
     end
   )
 
+  H.check("items(): a missing file is offered for a path, not for a plain word", function()
+    local dir = vim.fs.normalize(vim.fn.tempname())
+    vim.fn.mkdir(dir, "p")
+    vim.fn.writefile({ "x" }, dir .. "/Makefile")
+    vim.cmd.edit(vim.fn.fnameescape(dir .. "/start.txt"))
+    ---@param line string
+    ---@param col integer
+    ---@return integer
+    local function entries(line, col)
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { line })
+      vim.api.nvim_win_set_cursor(0, { 1, col })
+      H.truthy(require("gopath.resolve").resolve_at_cursor(), "gF still has a target: " .. line)
+      local n
+      H.with_modules({ ["ui.contextmenu"] = fake_contextmenu() }, function()
+        n = #MENU.items()
+      end)
+      return n
+    end
+    for _, case in ipairs({
+      { "a zzword here", 4, 0 },
+      { "zzword:42", 2, 0 },
+      { "x = 1.5", 5, 0 },
+      { "wait...", 2, 0 },
+      { "see ./zzword there", 7, 1 },
+      { "see zzdir/zzword there", 7, 1 },
+      { "see zzword.txt there", 7, 1 },
+      { "see zzword.zig there", 7, 1 },
+    }) do
+      H.eq(entries(case[1], case[2]), case[3], case[1])
+    end
+    H.truthy(entries("the Makefile here", 6) > 0, "a file that is there, without an extension")
+    if vim.fn.has("win32") == 1 then
+      H.eq(entries("see zzdir\\zzword there", 7), 1, "a backslash on Windows")
+    end
+    vim.cmd("bwipeout!")
+  end)
+
   H.check("open_result(): several task targets are picked from, the pick is opened", function()
     local OPEN = require("gopath.open")
     local first = { kind = "file", path = "/vault-a/t.md", exists = true }

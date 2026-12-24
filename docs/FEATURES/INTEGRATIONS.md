@@ -89,8 +89,10 @@ local sub = require("gopath.integrations.menu").submenu()   -- a single "Paths" 
 
 Self-gating like the other two: an empty list / `nil` when ui.nvim (soft
 dependency, for `ui.contextmenu`) is not installed, or nothing resolves.
-What "nothing under the cursor" means here is exactly `resolve_at_cursor`'s
-own answer — **except** when the buffer is still in Visual mode at the
+What "nothing under the cursor" means here is `resolve_at_cursor`'s own
+answer, except that a file that does not exist is offered only when the text
+has a slash (on Windows also a backslash) or a file extension: `gF` offers to
+create a file for any word, the menu does not — and **except** when the buffer is still in Visual mode at the
 moment the host calls `items()` (a right-click while a selection is up,
 before any `<Esc>`): then the SELECTED text is resolved instead, via
 `gopath.resolve_selection` (a `$VAR/rest` reference or a URL — what lets a
@@ -104,7 +106,7 @@ from showing the entry while `items()`/`submenu()` keep working for any other
 host. The module also answers `enabled()`, which is what `ui.menu` asks first.
 
 - **Module:** `lua/gopath/integrations/menu.lua`
-- **Entries:** "Open" (always, for anything resolved), "Reveal in File
+- **Entries:** "Open" (for anything resolved), "Reveal in File
   Manager" / "Reveal in filetree.nvim" (for every result that names a local
   path the resolver confirmed to exist — a file, a module, a task id, a
   require target, ...; a URL, a commit, a file at a commit, a `:help` subject
