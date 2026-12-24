@@ -9,7 +9,8 @@
 ---   • `from ..pkg import y`           → parent-package relative
 ---
 --- With the cursor on a name imported from a package, the module of that name in it (x.py or
---- x/__init__.py) wins over the package's own __init__.py.
+--- x/__init__.py) wins over the package's own __init__.py. That also holds
+--- on the later lines of a list in brackets.
 ---
 --- Resolution is rooted at the project root (nearest pyproject.toml / setup.py /
 --- setup.cfg / .git) and additionally tried relative to the current file's
@@ -74,8 +75,21 @@ local function resolve_relative(dots, tail, name)
   return submodule(abs, package_dir, name) or abs
 end
 
----The name in the list of `from … import a, b as c` that the cursor is on: `b` for each part of `b as c`.
----Reads one line, so a name on a later line of a parenthesised list is not seen.
+---The name in the list `a, b as c` that column `at` is on: `b` for each part of `b as c`. A comment is no name.
+---@internal
+---@param list string  What stands behind `import`, or a later line of a list in brackets
+---@param at integer  1-based byte column in `list`
+---@return string|nil
+local function name_in_list(list, at)
+  for from, entry, to in list:gsub("[#;].*$", ""):gmatch("()([^,%(%)]+)()") do
+    if at >= from + #entry:match("^%s*") and at < to - #entry:match("%s*$") then
+      return entry:match("^%s*([%w_\128-\255]+)")
+    end
+  end
+  return nil
+end
+
+---The name that the cursor is on in the list of a `from … import …` line.
 ---@internal
 ---@param line string
 ---@param col integer  1-based byte column
@@ -83,14 +97,34 @@ end
 local function imported_name_at(line, col)
   local _, pos = line:find("^%s*from%s+[%w_%.\128-\255]+%s+import%f[^%w_]")
   if not pos then return nil end
-  local stop = (line:find("[#;]", pos + 1) or #line + 1) - 1
-  local at = col - pos -- the column within the list behind `import`
-  for from, entry, to in line:sub(pos + 1, stop):gmatch("()([^,%(%)]+)()") do
-    if at >= from + #entry:match("^%s*") and at < to - #entry:match("%s*$") then
-      return entry:match("^%s*([%w_\128-\255]+)")
-    end
+  return name_in_list(line:sub(pos + 1), col - pos)
+end
+
+-- How many lines above the cursor the `from … import (` of a list in brackets is looked for.
+local MAX_LINES_UP = 200
+
+---For the cursor on a name in a later line of `from … import (`: that first line, and the name.
+---Ends at the first line that cannot be part of such a list, so ordinary code costs one line.
+---@internal
+---@param line string
+---@param col integer  1-based byte column
+---@return string|nil first
+---@return string|nil name
+local function open_import(line, col)
+  -- behind a closing bracket the list is over
+  local list = line:gsub("#.*$", ""):match("^[^%)]*")
+  if not list:find("^[%w_%s,\128-\255]+$") then return nil, nil end
+  local name = name_in_list(list, col)
+  if not name then return nil, nil end
+
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local above = vim.api.nvim_buf_get_lines(0, math.max(0, row - 1 - MAX_LINES_UP), row - 1, false)
+  for i = #above, 1, -1 do
+    local text = above[i]:gsub("#.*$", "")
+    if text:find("^%s*from%s+[%w_%.]+%s+import%s*%([^%)]*$") then return text, name end
+    if text:find("[^%w_%s,\128-\255]") then return nil, nil end
   end
-  return nil
+  return nil, nil
 end
 
 ---Parse the current line for a Python import.
@@ -147,9 +181,14 @@ end
 function M.resolve()
   local line = H.current_line()
   local dotted, rel_dots, imported = parse_import(line)
-  if not dotted and not rel_dots then return nil end
-
   local name = imported_name_at(line, H.cursor_col())
+  if not dotted and not rel_dots then
+    local first
+    first, name = open_import(line, H.cursor_col())
+    if not first then return nil end
+    dotted, rel_dots, imported = parse_import(first)
+  end
+
   local abs
   if rel_dots then
     abs = resolve_relative(rel_dots, dotted, name)
