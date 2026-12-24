@@ -13,17 +13,36 @@ local M = {}
 
 local looking = false
 
----Run `fn` as a look only: no path on another computer is touched meanwhile. An error of `fn` passes through.
+---Run `fn` with the flag at `value`. An error of `fn` passes through.
 ---@generic T
+---@param value boolean
 ---@param fn fun(): T
 ---@return T
-function M.looking(fn)
+local function with(value, fn)
   local before = looking
-  looking = true
+  looking = value
   local out = { pcall(fn) }
   looking = before
   if not out[1] then error(out[2], 0) end
   return unpack(out, 2, table.maxn(out))
+end
+
+---Run `fn` as a look only: no path on another computer is touched meanwhile.
+---The flag ends with `fn`: work that goes on later must not touch a path from the text.
+---@generic T
+---@param fn fun(): T
+---@return T
+function M.looking(fn)
+  return with(true, fn)
+end
+
+---Run `fn`, which waits with the event loop running: what runs there meanwhile (a jump of the user that waited for the
+---index) is not part of the look.
+---@generic T
+---@param fn fun(): T
+---@return T
+function M.waiting(fn)
+  return with(false, fn)
 end
 
 ---Whether `path` is on another computer: `//server/x`, `\\server\x` and mixed separators, `file://server/x`,
