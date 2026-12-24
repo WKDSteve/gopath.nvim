@@ -65,7 +65,7 @@ return {
     { close = "gopath-sheet-gF", timeout = 10000, note = "and closes again" },
   },
   manual = {
-    "The browser shows the whole URL, query and fragment included",
-    "gF on a PDF opens the PDF reader with that file (needs a PDF reader bound to .pdf)",
+    "The browser has the whole URL in its address bar (that it is handed the whole URL: gopath-external)",
+    "The PDF reader of the system shows the file (needs one bound to .pdf; the hand-over: gopath-external)",
   },
 }
