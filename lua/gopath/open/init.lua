@@ -143,12 +143,28 @@ function M.open(res, mode)
   end
 
   local place = PLACEMENT[mode or "edit"] or PLACEMENT.edit
+  local wins = #vim.api.nvim_tabpage_list_wins(0)
+  local tabs = #vim.api.nvim_list_tabpages()
   place()
+  local placed = #vim.api.nvim_list_tabpages() > tabs or #vim.api.nvim_tabpage_list_wins(0) > wins
 
   -- Hand the OS / editor an OS-native path (backslashes on Windows) via lib.nvim.
   local target = CROSS.to_native(res.path)
   local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(target))
   if not ok then
+    if placed then
+      -- nothing to show in the window that was made for it
+      local buf = vim.api.nvim_get_current_buf()
+      pcall(vim.cmd.close)
+      if
+        vim.api.nvim_buf_is_valid(buf)
+        and vim.api.nvim_buf_get_name(buf) == ""
+        and not vim.bo[buf].modified
+        and #vim.fn.win_findbuf(buf) == 0
+      then
+        pcall(vim.api.nvim_buf_delete, buf, {})
+      end
+    end
     LOG.error("Could not open file: " .. tostring(err))
     return
   end
