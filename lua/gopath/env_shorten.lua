@@ -58,6 +58,7 @@ local ROOTS = require("lib.nvim.fs.roots")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
 local SELECTION = require("gopath.util.selection")
 local URL = require("gopath.util.url")
+local PATH = require("gopath.util.path")
 
 local M = {}
 
@@ -247,6 +248,8 @@ end
 ---@return boolean
 local function skip_relative_resolution(path)
   if path:match("^%a:[/\\]") or path:match("^[/\\]") or path:match("^~[/\\]?$") then return true end
+  -- `#heading` and `?query` point into the document itself, `$VAR/...` is shortened already
+  if path:match("^[#?$]") then return true end
   return URL.is_strict_url(path) or URL.is_loose_url(path)
 end
 
@@ -263,7 +266,11 @@ local function markdown_link_spans(line)
   while true do
     local s, e, path = line:find("%]%(([^%)]*)%)", init)
     if not s then break end
-    if path ~= "" then out[#out + 1] = { start_col = s + 2, end_col = e - 1, path = path } end
+    local first, last = s + 2, e - 1
+    if path:match("^<.*>$") then
+      first, last, path = first + 1, last - 1, path:sub(2, -2)
+    end
+    if path ~= "" then out[#out + 1] = { start_col = first, end_col = last, path = path } end
     init = e + 1
   end
   return out
@@ -282,9 +289,13 @@ end
 ---@return string|nil
 local function shorten_relative_candidate(path, bufdir, apply)
   if path == "" or bufdir == "" or skip_relative_resolution(path) then return nil end
-  local abs = vim.fs.normalize(bufdir .. "/" .. path)
+  local abs = vim.fs.normalize(bufdir .. "/" .. path, { expand_env = false })
   local shortened, n = apply(abs)
-  if n > 0 then return shortened end
+  if n > 0 then
+    -- normalize() drops the slash at the end, and the rest of a name may follow it on the line
+    if path:match("[/\\]$") and not shortened:match("/$") then shortened = shortened .. "/" end
+    return shortened
+  end
   return nil
 end
 
@@ -324,7 +335,7 @@ end
 local uv = vim.uv or vim.loop
 
 -- A path-ish token in running text: no spaces, no brackets/quotes/commas.
-local TOKEN_CLASS = "[%w_%.%-%+@/\\]+"
+local TOKEN_CLASS = "[%w_%.%-%+@$/\\\128-\255]+"
 
 ---Search limits for `find_dir_under`, from `env_variable_resolution.root_search`.
 ---nil when the feature is switched off.
@@ -495,8 +506,9 @@ local function shorten_bare_tokens(line, bufdir, apply, roots)
   if #roots == 0 then return line, 0 end
   local ctx = new_search_ctx()
   local out, count, last, init = {}, 0, 1, 1
+  local plain = PATH.blank_signs(line) -- same length: typographic quotes and arrows end a path
   while true do
-    local s, e = line:find(TOKEN_CLASS, init)
+    local s, e = plain:find(TOKEN_CLASS, init)
     if not s then break end
     init = e + 1
     local tok = line:sub(s, e):gsub("%.+$", "")
