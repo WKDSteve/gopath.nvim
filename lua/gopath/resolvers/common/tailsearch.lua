@@ -274,7 +274,12 @@ local function existing(hits, on_done)
   end
 
   if count == 0 then return finish() end
-  if timer then timer:start(CHECK_TIMEOUT_MS, 0, finish) end
+  if timer then
+    -- The timer counts from the loop's own clock, which stands still while Lua runs: after a second of work the limit
+    -- would be over at once, and every hit gone.
+    uv.update_time()
+    timer:start(CHECK_TIMEOUT_MS, 0, finish)
+  end
   for _ = 1, CHECKS_AT_ONCE do
     ask()
   end

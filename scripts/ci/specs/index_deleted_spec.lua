@@ -76,6 +76,20 @@ return function(H)
     end
   end)
 
+  H.check("a hit that exists is kept when the editor was busy before the search", function()
+    local file = H.write(H.tmpdir() .. "/deep/x.lua", { "" })
+    local live = {
+      find_async = function()
+        error("the hit of the index is there: no live search")
+      end,
+    }
+    for name, ask in pairs(ways({})) do
+      -- longer than the time limit of the check; the clock of the loop stands still meanwhile
+      vim.uv.sleep(1200)
+      H.eq((answer({ file }, ask, live) or {}).path, file, name)
+    end
+  end)
+
   H.check("a drive that does not answer is asked little and not waited for", function()
     local hits = {}
     for i = 1, 500 do
