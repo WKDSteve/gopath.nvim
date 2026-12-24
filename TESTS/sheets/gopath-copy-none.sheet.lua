@@ -1,5 +1,5 @@
 -- gY on a machine without a clipboard provider (a bare Linux, an SSH session): with no clipboard program at all it
--- says that nothing was copied; with one, that program gets exactly the text. The PATH of the child is one folder of
+-- says that nothing was copied; with one, that program gets exactly the text, and it is named when it fails. The PATH of the child is one folder of
 -- this sheet, so no program of the machine and no real clipboard is within reach; the stand-in there writes its
 -- standard input to a file (`fakes` record the arguments only). gopath-copy-system.sheet.lua: the tool per platform.
 -- No `feature`: on Windows and under WSL the sheet is a skip, on CI too, and no mistake of the provision there.
@@ -66,7 +66,7 @@ return {
     },
     {
       expect = [[#_G.NOTES == 1 and not _G.NOTES[1]:find("copied to clipboard", 1, true)
-        and _G.noted("could not copy to clipboard: no provider and no external tool found")]],
+        and _G.noted("could not copy to clipboard (no clipboard program)")]],
       note = "one message, the honest one",
     },
 
@@ -82,6 +82,26 @@ return {
     { lua = [[_G.on("see src/target.lua:3:2 here", 6)]] },
     { keys = "gY", note = "gY: the program gets the path with line and column" },
     { wait = [[_G.copied("src/target.lua:3:2")]], timeout = 8000 },
+    {
+      lua = [[for _, name in ipairs({ "xclip", "pbcopy" }) do
+        local path = _G.BIN .. "/" .. name
+        vim.uv.fs_rename(path, path .. ".ok")
+        vim.fn.writefile({ "#!/bin/sh", "exit 1" }, path)
+        assert(vim.uv.fs_chmod(path, 493))
+      end]],
+      note = "the program is there and fails",
+    },
+    { keys = "gY", note = "gY: it names the program that failed" },
+    {
+      wait = [[_G.noted(vim.fn.has("mac") == 1 and "clipboard (failed: pbcopy)" or "clipboard (failed: xclip)")]],
+      timeout = 8000,
+    },
+    {
+      lua = [[for _, name in ipairs({ "xclip", "pbcopy" }) do
+        assert(vim.uv.fs_rename(_G.BIN .. "/" .. name .. ".ok", _G.BIN .. "/" .. name))
+      end]],
+      note = "it works again",
+    },
     { lua = [[_G.on('see "src/two words.md" here', 11)]] },
     { keys = "gY", note = "a name with a blank" },
     { wait = [[_G.copied("src/two words.md:1:1")]], timeout = 8000 },

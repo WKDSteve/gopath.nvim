@@ -318,6 +318,48 @@ return function(H)
     H.eq(vim.fn.getreg("+"), clipboard_works and "<help:nvim_buf_set_lines()>:1:1" or "")
   end)
 
+  H.check("copy_location: a failed copy says why, in one short line", function()
+    local has = vim.fn.has
+    local provider = 0
+    ---@param err string|nil
+    ---@return string
+    local function said(err)
+      local notes
+      H.with_modules({
+        ["lib.nvim.cross.copy_to_clipboard"] = function(_, on_done)
+          on_done(false, err)
+        end,
+      }, function()
+        with_commands({ kind = "file", path = "/a/b.lua" }, nil, function(commands)
+          notes = H.capture_notify(function()
+            commands.copy_location()
+          end)
+        end)
+      end)
+      return H.notify_text(notes)
+    end
+    vim.fn.has = function(what)
+      if what == "clipboard" then return provider end
+      return has(what)
+    end
+    local ok, failure = pcall(function()
+      local prefix = "[gopath] could not copy to clipboard "
+      local tools = said("no clipboard provider, failed: wl-copy, xclip, xsel")
+      H.eq(tools, prefix .. "(failed: wl-copy, xclip, xsel)")
+      H.truthy(#tools < 80, "it fits in one line")
+      local none = said("no clipboard provider, no clipboard program found")
+      H.eq(none, prefix .. "(no clipboard program)")
+      H.eq(said(nil), prefix .. "(no clipboard program)", "an older lib.nvim")
+      provider = 1
+      H.eq(
+        said("the clipboard provider did not take the text, no clipboard program found"),
+        prefix .. "(it did not take the text)"
+      )
+    end)
+    vim.fn.has = has
+    if not ok then error(failure, 0) end
+  end)
+
   -- gY must not wait for the system clipboard tool: it hands lib.nvim an
   -- `on_done` callback and returns, and the verdict is reported from it.
   -- The stand-in blocks (errors) when called without a callback, so the old
