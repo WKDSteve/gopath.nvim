@@ -8,6 +8,10 @@ local OPEN = require("gopath.open")
 local HELP = require("gopath.open.help")
 local LOG = require("gopath.util.log")
 
+---These functions run on a key or a command: the path is looked up on another computer too.
+---@type GopathResolveOpts
+local ASKED = { shares = true }
+
 local M = {}
 
 ---@private
@@ -35,6 +39,12 @@ end
 ---@param kind string|nil  "edit"|"window"|"vsplit"|"tab"|"explorer"|"filetree"
 function M.open_result(res, kind)
   kind = kind or "edit"
+  if res and res.unchecked then
+    -- the user chose it: now it is looked up
+    local st = vim.uv.fs_stat(res.path)
+    res =
+      vim.tbl_extend("force", res, { exists = st ~= nil and st.type == "file", unchecked = false })
+  end
   if res and res.alternatives and #res.alternatives > 1 then
     require("gopath.resolvers.common.task_id").pick(res, function(choice)
       if choice then open_for_kind(choice, kind) end
@@ -89,7 +99,7 @@ local search_seq = 0
 ---@see M.probe_selection
 function M.goto_at_cursor(kind)
   kind = kind or "edit"
-  local res, err = RESOLVE.resolve_at_cursor({})
+  local res, err = RESOLVE.resolve_at_cursor(ASKED)
 
   -- A folder is a target of the file manager and the tree only, and it is there: no search for a file of that name.
   if kind == "explorer" or kind == "filetree" then
@@ -203,7 +213,7 @@ end
 ---Open the commit hash under the cursor, asking where (web, float, split, vsplit, tab, current).
 ---@param target GopathCommitTarget|nil  skip the question
 function M.ask_commit(target)
-  local res = RESOLVE.resolve_at_cursor({})
+  local res = RESOLVE.resolve_at_cursor(ASKED)
   if not res or res.kind ~= "commit" then
     LOG.warn("no commit hash under the cursor")
     return
@@ -221,7 +231,7 @@ end
 ---if `create_on_missing.enable = false` — this is an explicit user action)
 ---and jumps into the freshly created file on confirmation.
 function M.check_under_cursor()
-  local res, err = RESOLVE.resolve_at_cursor({})
+  local res, err = RESOLVE.resolve_at_cursor(ASKED)
   if not res or not res.path then
     LOG.warn("no match to check: " .. (err or "unknown"))
     return
@@ -264,7 +274,7 @@ end
 
 ---Copy the resolved location to the system clipboard as "path:line:col".
 function M.copy_location()
-  local res, err = RESOLVE.resolve_at_cursor({})
+  local res, err = RESOLVE.resolve_at_cursor(ASKED)
   if not res then
     LOG.warn("no match to copy: " .. (err or "unknown"))
     return
@@ -479,7 +489,7 @@ local function collect_debug_info()
     }
   end)
 
-  info.result, info.error = RESOLVE.resolve_at_cursor({})
+  info.result, info.error = RESOLVE.resolve_at_cursor(ASKED)
   return info
 end
 

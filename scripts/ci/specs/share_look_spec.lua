@@ -1,0 +1,321 @@
+-- scripts/ci/specs/share_look_spec.lua
+-- A path on another computer (`//server/x`) is not looked up for a caller that only looks: the right-click menu,
+-- hover.nvim and images.nvim (`resolve_at_cursor()`), a line of a log (`resolve_line`). Every look at the disk is
+-- recorded. On Windows it would be a connection to that computer; the calls are the same on every system.
+
+---@param H table
+return function(H)
+  local FAR = "gopath-far"
+  -- each with what it answers for a path that is not there: a recorded look at the other computer is never made
+  local LOOKS = {
+    {
+      vim.uv,
+      {
+        fs_stat = false,
+        fs_lstat = false,
+        fs_realpath = false,
+        fs_scandir = false,
+        fs_open = false,
+      },
+    },
+    {
+      vim.fn,
+      {
+        findfile = "",
+        finddir = "",
+        filereadable = 0,
+        isdirectory = 0,
+        glob = "",
+        globpath = "",
+        resolve = "",
+        getftype = "",
+      },
+    },
+  }
+
+  ---The paths with the name of the other computer that `fn` asked the disk for.
+  ---@param fn fun()
+  ---@return string[]
+  local function looked(fn)
+    local out, saved = {}, {}
+    local function record(mod, name, answer)
+      local real = mod[name]
+      saved[#saved + 1] = { mod, name, real }
+      mod[name] = function(...)
+        local path, mods = ...
+        local far = type(path) == "string" and path:find(FAR, 1, true)
+        -- `:p` looks whether the path is a folder; the other modifiers only cut the text
+        if far and not (name == "fnamemodify" and not mods:find(":p", 1, true)) then
+          out[#out + 1] = name .. " " .. path
+          return answer or nil
+        end
+        return real(...)
+      end
+    end
+    for _, group in ipairs(LOOKS) do
+      for name, answer in pairs(group[2]) do
+        record(group[1], name, answer)
+      end
+    end
+    record(vim.fn, "fnamemodify", "")
+    local ok, err = pcall(fn)
+    for _, s in ipairs(saved) do
+      s[1][s[2]] = s[3]
+    end
+    if not ok then error(err, 0) end
+    return out
+  end
+
+  ---Those of `list` that leave this computer: the others are names below a local folder.
+  ---@param list string[]
+  ---@return string[]
+  local function outside(list)
+    return vim.tbl_filter(function(look)
+      local path = look:match("^%S+ (.*)$"):gsub("\\", "/")
+      return path:find("^//") ~= nil or path:find("^[Ff][Ii][Ll][Ee]:") ~= nil
+    end, list)
+  end
+
+  ---The same spelling with `\`, and with both kinds.
+  local function spellings(path)
+    return { path, (path:gsub("/", "\\")), (path:gsub("^//", "/\\")), (path:gsub("^//", "\\/")) }
+  end
+
+  local lines = {}
+  for _, path in ipairs(spellings("//" .. FAR .. "/share/x.md")) do
+    for _, form in ipairs({
+      "see %s now",
+      '"%s"',
+      "'%s'",
+      "`%s`",
+      "<%s>",
+      "(%s)",
+      "[a](%s)",
+      "%s:12",
+      "%s:12:3:",
+    }) do
+      lines[#lines + 1] = (form:gsub("%%s", (path:gsub("%%", "%%%%"))))
+    end
+  end
+  for _, path in ipairs({
+    "//" .. FAR .. "/share/a%20b.md",
+    "\\\\" .. FAR .. "\\share\\it's.md",
+    "//" .. FAR .. "/share/$HOME.md",
+    "//" .. FAR .. "/share/a#b.md",
+    "//" .. FAR .. "/share/folder/",
+    "file://" .. FAR .. "/share/x.md",
+    "file:////" .. FAR .. "/share/x.md",
+    "\\\\?\\UNC\\" .. FAR .. "\\share\\x.md",
+    "//?/UNC/" .. FAR .. "/share/x.md",
+    "\\\\.\\UNC\\" .. FAR .. "\\share\\x.md",
+    '"//' .. FAR .. '/share/my notes.md"',
+    "///" .. FAR .. "/share/x.md",
+    "//" .. FAR .. "?/share/x.md",
+    "\\\\" .. FAR .. "?\\share\\x.md",
+    "//" .. FAR .. ":445/share/x.md",
+    "//" .. FAR .. "@80/share/x.md",
+  }) do
+    lines[#lines + 1] = path
+  end
+  -- the computer alone: one word behind two slashes is mostly a comment, so the rest of the line is still read
+  local bare = {}
+  for _, path in ipairs(spellings("//" .. FAR)) do
+    for _, form in ipairs({ "see %s now", '"%s"', "(%s)", "%s/", "%s:12", "%s?/", "%s?" }) do
+      bare[#bare + 1] = (form:gsub("%%s", (path:gsub("%%", "%%%%"))))
+    end
+  end
+  local all = vim.list_extend(vim.deepcopy(lines), bare)
+
+  H.check("looking: no look at the disk for the path under the cursor", function()
+    for _, line in ipairs(lines) do
+      H.line_at(line, FAR, { filetype = "markdown" })
+      local res
+      local list = looked(function()
+        res = require("gopath.resolve").resolve_at_cursor()
+      end)
+      H.eq(table.concat(list, "\n"), "", line)
+      if res and res.kind == "file" then
+        H.eq(res.exists, false, line)
+        H.eq(res.unchecked, true, "it says that nobody looked: " .. line)
+        H.contains({ "/", "\\" }, res.path:sub(1, 1), line)
+      end
+    end
+  end)
+
+  H.check(
+    "looking: none either when the cursor is elsewhere on the line, or no URL is recognised",
+    function()
+      local config = require("gopath.config")
+      H.config_sandbox(function(c)
+        for _, url in ipairs({ true, false }) do
+          c.setup({ url = { enable = url } })
+          H.eq(config.get().url.enable, url)
+          -- without the URL stage the `file:` forms reach the later ones
+          local some = url and all
+            or vim.tbl_filter(function(line)
+              return line:find("^file:") ~= nil
+            end, all)
+          for _, line in ipairs(some) do
+            -- the first column, the last one, and a word, a blank and a sign in front
+            for _, at in ipairs({
+              { line, 0 },
+              { line, #line - 1 },
+              { "word = " .. line, 0 },
+              { "word = " .. line, 4 },
+              { "word = " .. line, 5 },
+              { "word = " .. line, 6 },
+              { "at f (" .. line .. ') in "' .. line .. '"', 1 },
+            }) do
+              H.buf({ at[1] }, { filetype = "lua" })
+              vim.api.nvim_win_set_cursor(0, { 1, at[2] })
+              local list = looked(function()
+                require("gopath").resolve()
+              end)
+              H.eq(table.concat(outside(list), "\n"), "", ("%s, column %d"):format(at[1], at[2]))
+            end
+          end
+        end
+      end)
+    end
+  )
+
+  H.check("looking: an import of such a path, from its name and from the path", function()
+    for ft, line in pairs({
+      javascript = 'import name from "//%s/share/x"',
+      typescript = [[import name from "\\\\%s\\share\\x"]],
+      c = '#include "//%s/share/x.h"',
+      cpp = "#include <//%s/share/x.h>",
+      go = 'import name "//%s/share/x"',
+      lua = 'local name = require("//%s/share/x")',
+      rust = '#[path = "//%s/share/x.rs"] mod name;',
+      zig = 'const name = @import("//%s/share/x.zig");',
+    }) do
+      line = line:format(FAR)
+      H.buf({ line }, { filetype = ft })
+      local name, path = line:find("name", 1, true), line:find(FAR, 1, true)
+      for _, col in ipairs({ 0, (name or 1) - 1, path - 4, path, #line - 1 }) do
+        vim.api.nvim_win_set_cursor(0, { 1, col })
+        local list = looked(function()
+          require("gopath.resolve").resolve_at_cursor()
+        end)
+        H.eq(table.concat(outside(list), "\n"), "", ("%s: %s, column %d"):format(ft, line, col))
+      end
+    end
+  end)
+
+  H.check(
+    "looking: a line of text (resolve_line), and a file beside such a path is still found",
+    function()
+      local root = H.tmpdir()
+      H.write(root .. "/near.md", { "" })
+      for _, line in ipairs(all) do
+        local res
+        local list = looked(function()
+          require("gopath").resolve_line(line)
+          require("gopath").resolve_line(line .. " near.md:3", { dir = root })
+          H.line_at(line .. " " .. root .. "/near.md:3", "near.md")
+          res = require("gopath").resolve()
+        end)
+        H.eq(table.concat(outside(list), "\n"), "", line)
+        H.eq((res or {}).path, root .. "/near.md", line)
+      end
+    end
+  )
+
+  H.check("looking: the right-click menu, and its Open looks", function()
+    local entries
+    local mods = {
+      ["ui.contextmenu"] = {
+        entry = function(on, label, fn)
+          return on and { name = label, cmd = fn } or nil
+        end,
+        group = function(out, ...)
+          for i = 1, select("#", ...) do
+            out[#out + 1] = (select(i, ...))
+          end
+        end,
+      },
+    }
+    H.with_modules(mods, function()
+      H.line_at("see //" .. FAR .. "/share/x.md:3 now", FAR)
+      local list = looked(function()
+        entries = require("gopath.integrations.menu").items()
+      end)
+      H.eq(table.concat(list, "\n"), "", "the menu")
+      H.eq(#entries, 1, "only Open: whether it can be revealed is not known")
+      H.with_modules({ ["gopath.open"] = { open = function() end } }, function()
+        local commands = H.fresh("gopath.commands")
+        local res = require("gopath.resolve").resolve_at_cursor()
+        list = looked(function()
+          commands.open_result(res, "edit")
+        end)
+      end)
+      H.same(list, { "fs_stat //" .. FAR .. "/share/x.md" }, "the user chose it")
+    end)
+  end)
+
+  H.check("a key of the user looks as before", function()
+    H.line_at("see //" .. FAR .. "/share/x.md now", FAR)
+    local list = looked(function()
+      require("gopath.resolve").resolve_at_cursor({ shares = true })
+    end)
+    H.truthy(#outside(list) > 0, "looked up")
+    -- gF, gM, gT, gY, g? and the check
+    local seen = {}
+    H.with_modules({
+      ["gopath.resolve"] = {
+        resolve_at_cursor = function(opts)
+          seen[#seen + 1] = opts and opts.shares or false
+          return nil, "none"
+        end,
+      },
+    }, function()
+      local commands = H.fresh("gopath.commands")
+      H.line_at(" ", " ")
+      H.capture_notify(function()
+        for _, kind in ipairs({ "edit", "explorer", "filetree" }) do
+          pcall(commands.goto_at_cursor, kind)
+        end
+        commands.copy_location()
+        commands.check_under_cursor()
+      end)
+    end)
+    H.same(seen, { true, true, true, true, true })
+  end)
+
+  H.check("local paths, comments and doubled separators resolve as before", function()
+    local share = require("gopath.util.share")
+    for _, path in ipairs({
+      "\\\\?\\C:\\x.md",
+      "//?/c:/x.md",
+      "\\\\.\\C:\\x.md",
+      "\\\\?\\Volume{1-2}\\x.md",
+      "file:///home/x.md",
+      "file:///C:/x.md",
+      "/home/x.md",
+      "C:\\\\Users\\\\x.md",
+      "// see x.md",
+      "a//b/c.md",
+    }) do
+      H.eq(share.is(path), false, path)
+    end
+    local root = H.tmpdir()
+    H.write(root .. "/src/x.md", { "" })
+    for _, line in ipairs({
+      "see " .. root .. "/src/x.md now",
+      "see " .. root .. "//src//x.md now",
+      "// " .. root .. "/src/x.md",
+      "//note " .. root .. "/src/x.md",
+    }) do
+      H.line_at(line, "src")
+      local res = require("gopath.resolve").resolve_at_cursor()
+      H.truthy(res and res.exists, line)
+      H.eq(vim.fs.normalize(res.path), root .. "/src/x.md", line)
+    end
+    H.eq(share.refused("//" .. FAR .. "/x"), false, "nothing is refused outside a look")
+    pcall(share.looking, function()
+      error("x")
+    end)
+    H.eq(share.refused("//" .. FAR .. "/x"), false, "nor after a look that failed")
+  end)
+end

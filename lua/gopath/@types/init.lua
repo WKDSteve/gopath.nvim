@@ -29,6 +29,7 @@
 ---| '"linepath-relative"' # Whole-line scan: matched cwd-relative
 ---| '"linepath-bufdir"'   # Whole-line scan: matched relative to the buffer's directory
 ---| '"linepath-tail"'    # Whole-line scan: resolved via suffix search
+---| '"share"'            # A path on another computer, named but not looked up
 ---| '"tailsearch"'       # Suffix-based filesystem search
 ---| '"url"'              # Recognised as a URL under the cursor
 ---| '"tasks"'            # A task id, resolved through tasks.nvim

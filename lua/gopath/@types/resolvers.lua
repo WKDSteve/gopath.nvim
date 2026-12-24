@@ -28,6 +28,7 @@
 --- 0.3 = low-confidence guess (non-existing path). Used to break ties when multiple
 --- resolvers succeed; the result with the highest confidence wins.
 ---@field exists     boolean      True when the file at `path` was confirmed to exist on disk
+---@field unchecked?  boolean     The path is on another computer and was not looked up (`gopath.util.share`); `exists` is false
 ---@field written?   GopathWrittenPath[] For a file that was not found: the path as the text has it, what a search looks for
 ---@field task?      { id: string, kind: "task"|"done", title: string, root: string }  Set by the task-id resolver
 ---@field alternatives? GopathResult[] Every target when one token resolved to several (the task-id resolver); `gopath.commands` asks
@@ -47,6 +48,8 @@
 --- Options accepted by `resolve.resolve_at_cursor`.
 ---@field order      string[]|nil  Override provider order for this call ({"lsp","treesitter","builtin"})
 ---@field timeout_ms integer|nil   LSP request timeout in milliseconds; falls back to config value
+---@field shares     boolean|nil   The user asked for this path with a key or a command: also look on another computer
+---                                (`//server/x`). Without it such a path is only named (`GopathResult.unchecked`).
 
 ---@class _AliasEntry
 ---@field kind   '"require"'|'"chain"'|'"id"'
