@@ -8,6 +8,10 @@ local OPEN = require("gopath.open")
 local HELP = require("gopath.open.help")
 local LOG = require("gopath.util.log")
 
+---These functions run on a key or a command: the path is looked up on another computer too.
+---@type GopathResolveOpts
+local ASKED = { shares = true }
+
 local M = {}
 
 ---@private
@@ -35,6 +39,12 @@ end
 ---@param kind string|nil  "edit"|"window"|"vsplit"|"tab"|"explorer"|"filetree"
 function M.open_result(res, kind)
   kind = kind or "edit"
+  if res and res.unchecked then
+    -- the user chose it: now it is looked up
+    local st = vim.uv.fs_stat(res.path)
+    res =
+      vim.tbl_extend("force", res, { exists = st ~= nil and st.type == "file", unchecked = false })
+  end
   if res and res.alternatives and #res.alternatives > 1 then
     require("gopath.resolvers.common.task_id").pick(res, function(choice)
       if choice then open_for_kind(choice, kind) end
@@ -108,7 +118,7 @@ local function resolve_here(fn)
 
   local function attempt()
     local left, res, err = cache.deferred(answers, function()
-      return RESOLVE.resolve_at_cursor({})
+      return RESOLVE.resolve_at_cursor(ASKED)
     end)
     if not left then return fn(res, err) end
 
@@ -558,7 +568,7 @@ local function collect_debug_info()
     }
   end)
 
-  info.result, info.error = RESOLVE.resolve_at_cursor({})
+  info.result, info.error = RESOLVE.resolve_at_cursor(ASKED)
   return info
 end
 
