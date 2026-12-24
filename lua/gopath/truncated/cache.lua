@@ -989,130 +989,285 @@ function M.ready(callback)
   end)
 end
 
----The lookups of the running `deferred` that had no index to ask yet.
----@type { missed: boolean }|nil
+---Work of a lookup before the editor gets the loop back: one unit is a path looked at, `SPLIT_COST` one that has the
+---searched name in it and is taken apart. An index that needs less is answered on the spot.
+local LOOKUP_BUDGET = 40000
+local SPLIT_COST = 20
+
+---One tail of a lookup, and what was found for it so far.
+---@class Gopath.TailQuery
+---@field tail string As it is compared: forward slashes, lower case
+---@field raw string With the case it was asked in
+---@field parts string[]
+---@field whole_name boolean One bare word is a whole name: `a` is not the end of `.testing.lua`
+---@field matches string[]
+---@field other_case table<integer, true> The indexes in `matches` of a tail match that differs in case only
+---@field exact boolean
+
+---A lookup: the paths of the first of several tails that has any, found in one pass over the index. It keeps the
+---lists it started with, a build that ends meanwhile changes nothing.
+---@class Gopath.Lookup
+---@field queries Gopath.TailQuery[] Only the ones that can still be the answer
+---@field needle string In every path that can match one of them
+---@field paths string[]
+---@field norm string[]
+---@field at integer The next path to look at
+
+---@param tails string[]
+---@return Gopath.Lookup
+local function new_lookup(tails)
+  -- Self-heal if the mirror ever drifts out of sync with `paths`.
+  if #state.norm ~= #state.paths then reindex() end
+
+  local queries, needle = {}, nil
+  for i, raw in ipairs(tails) do
+    local tail = normalized(raw)
+    local parts = vim.split(tail, "/", { trimempty = true })
+    queries[i] = {
+      tail = tail,
+      raw = raw:gsub("\\", "/"),
+      parts = parts,
+      whole_name = not tail:find("[/.]"),
+      matches = {},
+      other_case = {},
+      exact = false,
+    }
+    -- Both kinds of match need the last name of the tail in the path. The tails of a lookup are the ends of one path,
+    -- so that name is the same in all of them.
+    local last = parts[#parts] or ""
+    if needle == nil or needle == last then
+      needle = last
+    else
+      needle = ""
+    end
+  end
+  return { queries = queries, needle = needle or "", paths = state.paths, norm = state.norm, at = 1 }
+end
+
+---Whether `query` matches a path, and how.
+---@param query Gopath.TailQuery
+---@param path string
+---@param norm string
+---@param split fun(): string[] The names in `norm`
+---@return boolean
+local function match(query, path, norm, split)
+  local tail, len = query.tail, #query.tail
+  -- Strategy 1: the path ends with the tail
+  if
+    #norm >= len
+    and norm:sub(-len) == tail
+    and (not query.whole_name or norm:sub(-len - 1, -len - 1) == "/")
+  then
+    local n = #query.matches + 1
+    query.matches[n] = path
+    if path:gsub("\\", "/"):sub(-len) == query.raw then
+      query.exact = true
+    else
+      query.other_case[n] = true
+    end
+    return true
+  end
+
+  -- Strategy 2: all parts of the tail are in the path, in order
+  local parts = query.parts
+  if #parts < 2 or not norm:find(parts[#parts], 1, true) then return false end
+  local want = 1
+  for _, name in ipairs(split()) do
+    if name == parts[want] then
+      want = want + 1
+      if want > #parts then
+        query.matches[#query.matches + 1] = path
+        return true
+      end
+    end
+  end
+  return false
+end
+
+---Go on with a lookup.
+---@param lookup Gopath.Lookup
+---@param budget number
+---@return boolean done
+---@return number budget What is left of it
+local function continue_lookup(lookup, budget)
+  local queries, needle = lookup.queries, lookup.needle
+  local paths, norm = lookup.paths, lookup.norm
+  if #queries == 0 then return true, budget end
+
+  local text, names
+  local function split()
+    if not names then names = vim.split(text, "/", { plain = true, trimempty = true }) end
+    return names
+  end
+
+  for i = lookup.at, #paths do
+    if budget <= 0 then
+      lookup.at = i
+      return false, 0
+    end
+    budget = budget - 1
+    if norm[i]:find(needle, 1, true) then
+      text, names = norm[i], nil
+      for q = 1, #queries do
+        if match(queries[q], paths[i], text, split) then
+          -- a later tail is no longer asked for
+          for later = #queries, q + 1, -1 do
+            queries[later] = nil
+          end
+          break
+        end
+      end
+      if names then budget = budget - SPLIT_COST end
+    end
+  end
+  lookup.at = #paths + 1
+  return true, budget
+end
+
+---What a lookup that is done has found.
+---@param lookup Gopath.Lookup
+---@return string[]
+local function lookup_result(lookup)
+  local query = lookup.queries[#lookup.queries]
+  if not query then return {} end
+  -- `Makefile` and `makefile` are two files on Linux: the spelling that was asked for wins
+  if query.exact and next(query.other_case) then
+    local kept = {}
+    for i, p in ipairs(query.matches) do
+      if not query.other_case[i] then kept[#kept + 1] = p end
+    end
+    return kept
+  end
+  return query.matches
+end
+
+---A lookup that a `deferred` run could not answer on the spot.
+---@class Gopath.LookupLeft
+---@field key string
+---@field tails string[]
+---@field lookup Gopath.Lookup|nil Where it stopped; nil when the index is not in memory
+
+---A running `deferred`.
+---@class Gopath.Deferred
+---@field answers table<string, string[]>
+---@field left Gopath.LookupLeft[]
+---@field budget number For all its lookups together
+
+---@type Gopath.Deferred|nil
 local deferring = nil
 
----Run `fn` without reading the index from disk: a lookup that needs it finds nothing, and `missed` is true. The caller
----then asks again after `ready`. Without this, `search` reads the file while the editor waits, which is what a caller
----needs that has to answer at once.
+---Note a lookup that the running `deferred` leaves for later. It finds nothing for now.
+---@param run Gopath.Deferred
+---@param key string
+---@param tails string[]
+---@param lookup Gopath.Lookup|nil
+---@return string[]
+local function leave(run, key, tails, lookup)
+  for _, one in ipairs(run.left) do
+    if one.key == key then return {} end
+  end
+  run.left[#run.left + 1] = { key = key, tails = tails, lookup = lookup }
+  return {}
+end
+
+---Run `fn` without holding up the editor: a lookup that needs the index from disk, or more than a moment, finds
+---nothing and is noted in `left`. The caller then has them answered (`answer`), and runs `fn` again with the answers.
+---Without this, a lookup is done to its end while the editor waits, which is what a caller needs that has to answer at
+---once.
 ---@generic T
+---@param answers table<string, string[]> Filled by `answer`; empty for the first run
 ---@param fn fun(): T, any
----@return boolean missed The answer of `fn` is not to be trusted
+---@return Gopath.LookupLeft[]|nil left Not nil: the answer of `fn` is not to be trusted
 ---@return T|nil result
 ---@return any err
-function M.deferred(fn)
+function M.deferred(answers, fn)
   local outer = deferring
-  local mine = { missed = false }
+  local mine = { answers = answers, left = {}, budget = LOOKUP_BUDGET }
   deferring = mine
   local ok, result, err = pcall(fn)
   deferring = outer
   if not ok then error(result, 0) end
-  return mine.missed, result, err
+  return #mine.left > 0 and mine.left or nil, result, err
 end
 
----Whether a lookup of the running `deferred` had no index: what comes after it need not run.
+---Whether a lookup of the running `deferred` is left: what comes after it need not run.
 ---@return boolean
 function M.missed()
-  return deferring ~= nil and deferring.missed
+  return deferring ~= nil and #deferring.left > 0
 end
 
----Search in-memory cache for matching paths
----This is the fast path (< 10ms for 10,000 entries)
+---Do the lookups `left` by a `deferred` run in pieces, put what they find into `answers`, and call `callback`.
+---@param left Gopath.LookupLeft[]
+---@param answers table<string, string[]>
+---@param callback fun()
+---@param wanted? fun(): boolean Asked between two pieces; false ends the work, `callback` is called all the same
+---@return nil
+function M.answer(left, answers, callback, wanted)
+  M.ready(function()
+    async.run(function()
+      for _, one in ipairs(left) do
+        local lookup = one.lookup or new_lookup(one.tails)
+        repeat
+          pause() -- first: whoever left the lookup has just used up a budget
+          if wanted and not wanted() then return end
+        until continue_lookup(lookup, LOOKUP_BUDGET)
+        answers[one.key] = lookup_result(lookup)
+      end
+    end, callback, { tag = "gopath.truncated.cache" })
+  end)
+end
+
+---The paths in the index that the first of `tails` matches that matches any, without holding up the editor.
+---@param tails string[]
+---@param callback fun(matches: string[])
+---@return nil
+function M.search_first_async(tails, callback)
+  M.ready(function()
+    local lookup = new_lookup(tails)
+    if continue_lookup(lookup, LOOKUP_BUDGET) then return callback(lookup_result(lookup)) end
+    local answers = {}
+    M.answer({ { key = "", tails = tails, lookup = lookup } }, answers, function()
+      callback(answers[""])
+    end)
+  end)
+end
+
+---The paths in the index that the first of `tails` matches that matches any: `search` for one after the other, in one
+---pass.
 ---
 ---Matching strategy:
 ---  1. Exact tail match (path ends with tail)
 ---  2. Sequential part match (all tail parts appear in order)
 ---
----@param tail string Tail of truncated path to search for
+---@param tails string[] The ends of one path, the longest first
 ---@return string[] matches List of matching absolute paths
-function M.search(tail)
+function M.search_first(tails)
+  local run, key = deferring, table.concat(tails, "\0")
+  if run and run.answers[key] then return run.answers[key] end
+
   if #state.paths == 0 and not state.building then
-    if deferring and needs_load() then
-      deferring.missed = true
-      return {}
-    end
+    if run and needs_load() then return leave(run, key, tails) end
     -- Try to load from disk (might be from previous session). A file already
-    -- rejected is not read again on every lookup -- `tailsearch` asks up to
-    -- six suffixes per resolve.
+    -- rejected is not read again on every lookup.
     if not state.unusable then M.load_from_disk() end
     rebuild_unusable()
   end
+  if #state.paths == 0 then return {} end -- Cache is empty
 
-  if #state.paths == 0 then
-    return {} -- Cache is empty
+  local lookup = new_lookup(tails)
+  local done, budget = continue_lookup(lookup, run and run.budget or math.huge)
+  if run then
+    run.budget = budget
+    if not done then return leave(run, key, tails, lookup) end
   end
+  return lookup_result(lookup)
+end
 
-  -- Self-heal if the mirror ever drifts out of sync with `paths`.
-  if #state.norm ~= #state.paths then reindex() end
-
-  -- Convert to lowercase and forward slashes for comparison
-  local normalized_tail = tail:gsub("\\", "/"):lower()
-  local tail_parts = vim.split(normalized_tail, "/", { trimempty = true })
-
-  -- Strategy 1 is a plain suffix comparison, not a pattern match. It used to be
-  -- `path:match(vim.pesc(tail) .. "$")` — but `vim.pesc` makes the tail a
-  -- *literal*, so the anchored pattern was only ever asking "does this path end
-  -- with this exact string". `sub(-n) == tail` answers that with a memcmp
-  -- instead of starting the pattern engine 20k times per query. Identical
-  -- semantics, measurably cheaper on the hot path.
-  local tail_len = #normalized_tail
-  -- Non-nil only for multi-segment tails; doubles as the Strategy-2 guard below.
-  local last_part = (#tail_parts > 1) and tail_parts[#tail_parts] or nil
-
-  -- a tail that is one bare word is a whole name: `a` is not the end of `.testing.lua`
-  local whole_name = not normalized_tail:find("[/.]")
-
-  local matches = {}
-  local other_case, exact = {}, false -- index in `matches` of a tail match that differs in case only
-  local raw_tail = tail:gsub("\\", "/")
-  local paths, norm = state.paths, state.norm
-
-  for i = 1, #paths do
-    local normalized_path = norm[i]
-
-    -- Strategy 1: exact tail match (path ends with the exact tail)
-    if
-      #normalized_path >= tail_len
-      and normalized_path:sub(-tail_len) == normalized_tail
-      and (not whole_name or normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/")
-    then
-      matches[#matches + 1] = paths[i]
-      if paths[i]:gsub("\\", "/"):sub(-tail_len) == raw_tail then
-        exact = true
-      else
-        other_case[#matches] = true
-      end
-
-    -- Strategy 2: sequential part match -- all tail parts appear in path in order.
-    -- Guarded by a plain-substring pre-check on the tail's LAST segment: the
-    -- sequential match requires every tail part to appear as a whole path
-    -- segment, so a path that doesn't even contain that segment as a substring
-    -- can never match. The check allocates nothing, while the split below
-    -- allocates a table per path — this prunes nearly all of them.
-    elseif last_part and normalized_path:find(last_part, 1, true) then
-      local path_parts = vim.split(normalized_path, "/", { trimempty = true })
-      local tail_idx = 1
-
-      for _, part in ipairs(path_parts) do
-        if tail_idx <= #tail_parts and part == tail_parts[tail_idx] then tail_idx = tail_idx + 1 end
-      end
-
-      -- All tail parts found in sequence
-      if tail_idx > #tail_parts then matches[#matches + 1] = paths[i] end
-    end
-  end
-
-  -- `Makefile` and `makefile` are two files on Linux: the spelling that was asked for wins
-  if exact and next(other_case) then
-    local kept = {}
-    for i, p in ipairs(matches) do
-      if not other_case[i] then kept[#kept + 1] = p end
-    end
-    return kept
-  end
-
-  return matches
+---Search in-memory cache for matching paths, as `search_first` does for one tail.
+---@param tail string Tail of truncated path to search for
+---@return string[] matches List of matching absolute paths
+function M.search(tail)
+  return M.search_first({ tail })
 end
 
 ---Check if cache needs refresh

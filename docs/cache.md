@@ -191,6 +191,14 @@ needs no external tools (`fd`/`rg` are used only by the synchronous
   context menu, and other plugins (hover.nvim, images.nvim). A file that is
   locked, as on Windows while another editor replaces it, is opened again for
   half a second.
+- **Looking up:** all ends of a cut path (`a/b/c.lua`, `b/c.lua`, `c.lua`) are
+  looked for in one pass, and the first of them that has any match wins. An
+  index of up to 40,000 paths is answered on the spot; a larger one is looked
+  through in pieces by the same commands, so a miss at 300,000 paths no longer
+  holds up the editor (it took 850 ms). What was said above about a cursor that
+  moves on and a newer jump holds here too. `resolve_at_cursor()` looks through
+  it in one go: about 10 ms for a miss at 300,000 paths, and up to 150 ms for a
+  name that thousands of files have.
 - **Pruning:** every distinct root set owns a file, so every new working
   directory would leave one behind. After each successful write, the
   `gopath_fs_cache*.json` files next to the live one that nobody has rewritten
@@ -223,7 +231,7 @@ candidates (longest → shortest, up to max_components):
   win.lua
 ```
 
-For each candidate, `cache.search` matches every indexed path with two
+`cache.search_first` matches every indexed path with each candidate, by two
 strategies (case-insensitive, `\`→`/` normalized — the normalized form is
 precomputed once per index in `state.norm`, not derived per lookup):
 
@@ -290,7 +298,7 @@ two cache writes while Neovim was still starting.
 > | `vim.json.decode` | ~6 ms |
 > | full `load_from_disk` (read + decode + normalize) | ~23 ms |
 > | `vim.json.encode` (save) | ~5 ms |
-> | one `cache.search` query | ~5 ms |
+> | one lookup, all candidates in one pass | ~1 ms |
 >
 > Two things worth knowing before optimizing here. **JSON is not the
 > bottleneck** — `vim.json` is C, and a hand-rolled newline-delimited format

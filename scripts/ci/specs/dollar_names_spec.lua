@@ -9,11 +9,9 @@ return function(H)
     H.write(file, { "" })
     local TS = require("gopath.resolvers.common.tailsearch")
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function()
-          return { file }
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function()
+        return { file }
+      end),
     }, function()
       H.eq((TS.resolve_cached("docs/$HOME.md", {}) or {}).path, file, "index")
     end)

@@ -175,37 +175,39 @@ function M.pick_best(matches)
   return best
 end
 
----Call `fn` when the index can be asked; reading it from disk does not hold up the editor.
 ---@internal
----@param fn fun()
-local function with_index(fn)
-  local ok, cache = pcall(require, "gopath.truncated.cache")
-  if ok then return cache.ready(fn) end
-  fn()
+---@param hits any  what the index answered
+---@return string[]  normalized absolute paths
+local function normalize_hits(hits)
+  local out = {}
+  for _, p in ipairs(type(hits) == "table" and hits or {}) do
+    out[#out + 1] = normalize(p)
+  end
+  return require("lib.lua.tables").dedup_list(out)
 end
 
----The index hits of the first of `suffixes` that has any.
+---The index hits of the first of `suffixes` that has any: the longest (most specific) comes first, so an over-broad
+---single-filename match is only taken when nothing else is there.
 ---@internal
 ---@param suffixes string[]  longest first
 ---@return string[]  normalized absolute paths
 local function first_in_cache(suffixes)
   local ok, cache = pcall(require, "gopath.truncated.cache")
-  if not ok then return {} end
+  if not ok or #suffixes == 0 then return {} end
+  local ok_search, hits = pcall(cache.search_first, suffixes)
+  return ok_search and normalize_hits(hits) or {}
+end
 
-  -- Longest (most specific) suffix first; return on the first one that hits so
-  -- we never fall through to an over-broad single-filename match.
-  for _, suf in ipairs(suffixes) do
-    local ok2, hits = pcall(cache.search, suf)
-    if ok2 and type(hits) == "table" and #hits > 0 then
-      local out = {}
-      for _, p in ipairs(hits) do
-        out[#out + 1] = normalize(p)
-      end
-      out = require("lib.lua.tables").dedup_list(out)
-      if #out > 0 then return out end
-    end
-  end
-  return {}
+---`first_in_cache` without holding up the editor.
+---@internal
+---@param suffixes string[]  longest first
+---@param on_done fun(hits: string[])  normalized absolute paths
+local function first_in_cache_async(suffixes, on_done)
+  local ok, cache = pcall(require, "gopath.truncated.cache")
+  if not ok or #suffixes == 0 then return on_done({}) end
+  cache.search_first_async(suffixes, function(hits)
+    on_done(normalize_hits(hits))
+  end)
 end
 
 ---Look up `tail` in the in-memory truncated-path cache (instant, non-blocking).
@@ -403,17 +405,18 @@ function M.written_tail(text)
   return (tail:gsub("^%.%.+", ""):gsub("^/+", ""))
 end
 
----The index hits for `tail`. With `opts.literal` only by the suffixes that still hold its blank or `$`: the
+---The suffixes of `tail` to ask the index for. With `opts.literal` only those that still hold its blank or `$`: the
 ---rest of `my docs/plain.md` is any plain.md.
 ---@internal
 ---@param tail string
 ---@param opts { max_components?: integer, literal?: boolean }
 ---@return string[]
-local function indexed(tail, opts)
-  if not opts.literal then return M.cache_lookup(tail, opts.max_components) end
-  return first_in_cache(vim.tbl_filter(function(suffix)
+local function index_suffixes(tail, opts)
+  local suffixes = M.suffix_candidates(tail, opts.max_components or 6)
+  if not opts.literal then return suffixes end
+  return vim.tbl_filter(function(suffix)
     return suffix:find("[%s$]") ~= nil
-  end, M.suffix_candidates(tail, opts.max_components or 6)))
+  end, suffixes)
 end
 
 -- ── Sync resolution (pipeline) ───────────────────────────────────────────────
@@ -469,7 +472,7 @@ function M.resolve_cached(tail, opts)
   if not tail or tail == "" then return nil end
   opts = opts or {}
   local rng = (opts.line and opts.line > 0) and { line = opts.line, col = opts.col or 1 } or nil
-  local cached = indexed(tail, opts)
+  local cached = first_in_cache(index_suffixes(tail, opts))
   if #cached == 0 then return nil end
   return make_result(M.pick_best(cached), #cached == 1 and 0.85 or 0.72, rng)
 end
@@ -512,8 +515,7 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
   end
 
   -- The index first; what it names may be gone by now.
-  with_index(function()
-    local cached = indexed(tail, opts)
+  first_in_cache_async(index_suffixes(tail, opts), function(cached)
     if #cached == 0 then return live() end
     existing(cached, function(kept)
       if #kept == 0 then return live() end
@@ -530,8 +532,9 @@ end
 ---disambiguation picker, so a caller can tell that apart from "nothing found"
 ---(nil result, no reason).
 ---@param raw     string  raw token from visual selection or <cfile>
----`opts.wanted` is asked once with what was found, before the picker: false drops the search, `on_done` is not called.
----@param opts    { roots?: string[], max_components?: integer, limit?: integer, ask?: boolean, wanted?: fun(matches: string[]): boolean }
+---`opts.wanted` is asked once with what was found (`walked`: by the live search), before the picker: false drops the
+---search, `on_done` is not called.
+---@param opts    { roots?: string[], max_components?: integer, limit?: integer, ask?: boolean, wanted?: fun(matches: string[], walked: boolean): boolean }
 ---@param on_done fun(result: table|nil, reason: "cancelled"|nil)
 function M.probe(raw, opts, on_done)
   if not raw or raw == "" then
@@ -568,8 +571,9 @@ function M.probe(raw, opts, on_done)
   ---@internal
   ---@param matches string[]
   ---@param base_conf number
-  local function finish(matches, base_conf)
-    if opts.wanted and not opts.wanted(matches) then return end
+  ---@param walked boolean|nil  found by the live search
+  local function finish(matches, base_conf, walked)
+    if opts.wanted and not opts.wanted(matches, walked == true) then return end
     if #matches == 0 then
       on_done(nil)
       return
@@ -624,17 +628,12 @@ function M.probe(raw, opts, on_done)
   -- 1) Cache fast path (instant). The name as it is written comes first; of its suffixes only those the cut tail does
   --    not have, so that `see lua/x.lua` still looks for lua/x.lua before any x.lua.
   local whole = whole_name(raw, tail)
-  ---@return string[]
-  local function from_index()
-    local cached = {}
-    if whole then
-      local cut = M.suffix_candidates(tail, max_comp)
-      cached = first_in_cache(vim.tbl_filter(function(suffix)
+  local cut = M.suffix_candidates(tail, max_comp)
+  local only_whole = whole
+      and vim.tbl_filter(function(suffix)
         return not vim.list_contains(cut, suffix)
-      end, M.suffix_candidates(whole, max_comp)))
-    end
-    return #cached > 0 and cached or M.cache_lookup(tail, max_comp)
-  end
+      end, M.suffix_candidates(whole, max_comp))
+    or {}
   ---The live search: the whole name, then the cut one.
   local function live()
     local ok, finder = pcall(require, "gopath.truncated.finder")
@@ -646,22 +645,26 @@ function M.probe(raw, opts, on_done)
     finder.find_async(whole or tail, search, function(hits)
       if whole and #(hits or {}) == 0 then
         finder.find_async(tail, search, function(cut_hits)
-          finish(cut_hits or {}, 0.85)
+          finish(cut_hits or {}, 0.85, true)
         end)
         return
       end
-      finish(hits or {}, 0.85)
+      finish(hits or {}, 0.85, true)
     end)
   end
 
   -- 2) Async live search, also when the hits of the index are gone.
-  with_index(function()
-    local cached = from_index()
+  ---@param cached string[]
+  local function answer(cached)
     if #cached == 0 then return live() end
     existing(cached, function(kept)
       if #kept == 0 then return live() end
       finish(kept, 0.85)
     end)
+  end
+  first_in_cache_async(only_whole, function(cached)
+    if #cached > 0 then return answer(cached) end
+    first_in_cache_async(cut, answer)
   end)
 end
 

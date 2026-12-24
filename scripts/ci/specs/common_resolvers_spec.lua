@@ -12,11 +12,9 @@
 return function(H)
   -- A cache that knows nothing, so the cache fast path never decides a case.
   local EMPTY_CACHE = {
-    ["gopath.truncated.cache"] = {
-      search = function()
-        return {}
-      end,
-    },
+    ["gopath.truncated.cache"] = H.fake_index(function()
+      return {}
+    end),
   }
 
   -- ── extractor helpers ──────────────────────────────────────────────────────
@@ -334,12 +332,10 @@ return function(H)
     local deep = dir .. "/x/y/z/only-here.lua"
     H.write(deep, { "" })
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function(tail)
-          if tail:find("only%-here") then return { deep } end
-          return {}
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function(tail)
+        if tail:find("only%-here") then return { deep } end
+        return {}
+      end),
     }, function()
       H.line_at("mentioned as y/z/only-here.lua somewhere", "mentioned", { filetype = "text" })
       local r = linepath.resolve()

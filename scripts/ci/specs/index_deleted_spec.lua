@@ -7,11 +7,9 @@ return function(H)
   H.check("a deleted file of the index is not reported as existing", function()
     local gone = H.tmpdir() .. "/deep/gone_file.lua"
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function()
-          return { gone }
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function()
+        return { gone }
+      end),
     }, function()
       H.line_at("see deep/gone_file.lua now", "gone")
       local token = require("gopath.resolvers.common.filetoken").resolve()

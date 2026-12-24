@@ -25,11 +25,9 @@ return function(H)
     local root = H.tmpdir()
     local file = H.write(root .. "/.config/deep/i.lua", { "" })
     H.with_modules({
-      ["gopath.truncated.cache"] = {
-        search = function(tail)
-          return tail == ".config/deep/i.lua" and { file } or {}
-        end,
-      },
+      ["gopath.truncated.cache"] = H.fake_index(function(tail)
+        return tail == ".config/deep/i.lua" and { file } or {}
+      end),
     }, function()
       H.line_at("see .config/deep/i.lua:1 now", "deep")
       local res = require("gopath.resolvers.common.linepath").resolve()
