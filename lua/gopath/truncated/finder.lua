@@ -124,7 +124,7 @@ local function search_root(tail, root, tool)
   local out = {}
   for line in res.stdout:gmatch("[^\r\n]+") do
     if line ~= "" then
-      local norm = vim.fs.normalize(line)
+      local norm = vim.fs.normalize(line, { expand_env = false })
       if path_ends_with(norm, tail) then out[#out + 1] = norm end
     end
   end
@@ -279,7 +279,7 @@ function M.find_async(tail, opts, on_done)
         local linked = typ == "link"
         typ = PATH.entry_type(full, typ)
         if typ == "file" then
-          local norm = vim.fs.normalize(full)
+          local norm = vim.fs.normalize(full, { expand_env = false })
           if path_ends_with(norm, tail) and not seen[norm] then
             seen[norm] = true
             results[#results + 1] = norm
