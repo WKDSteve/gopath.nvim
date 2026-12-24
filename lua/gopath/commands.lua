@@ -143,12 +143,15 @@ end
 ---@param kind string
 ---@param seq integer  number of the jump
 local function goto_result(res, err, kind, seq)
-  -- A folder is a target of the file manager and the tree only, and it is there: no search for a file of that name.
+  -- A folder is a target of the file manager and the tree only, and it is there: no search for a file of that name, and
+  -- no file that the index has somewhere below it.
   if kind == "explorer" or kind == "filetree" then
     local folder, whole = require("gopath.resolvers.common.filetoken").folder()
-    if folder and (whole or not res or res.exists == false) then
-      return open_for_kind(folder, kind)
-    end
+    local guess = not res
+      or res.exists == false
+      or res.source == "tailsearch"
+      or res.source == "linepath-tail"
+    if folder and (whole or guess) then return open_for_kind(folder, kind) end
   end
 
   -- A task id that names several tasks (open and finished, or in two vaults):
