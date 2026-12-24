@@ -69,6 +69,16 @@ end
 ---Close the window or buffer of a commit view with `q`.
 ---@param buf integer
 ---@param close fun()
+---A check for the answer of git: is the user still in the window and buffer they asked from? What replaces the buffer
+---of the current window must not replace another one.
+---@return fun(): boolean
+local function still_here()
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  return function()
+    return vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf
+  end
+end
+
 local function map_close(buf, close)
   vim.keymap.set("n", "q", close, { buffer = buf, nowait = true, desc = "close the commit view" })
 end
@@ -159,7 +169,7 @@ end
 ---Open `resolved` (a `local` resolution) in `target`.
 ---@param resolved table  Lib.Git.CommitRefResolved
 ---@param target GopathCommitTarget
-local function open_local(resolved, target)
+local function open_local(resolved, target, here)
   local cr = require("lib.nvim.git.commit_ref")
   if target == "web" then
     if resolved.url then
@@ -181,6 +191,10 @@ local function open_local(resolved, target)
       return
     end
     local short = resolved.full:sub(1, 8)
+    if target == "current" and not here() then
+      LOG.info(("commit %s is ready, but not opened in another buffer"):format(short))
+      return
+    end
     local repo = vim.fs.basename(resolved.dir)
     local buf =
       make_buffer(lines, resolved.full, resolved.dir, ("gopath://commit/%s/%s"):format(repo, short))
@@ -192,13 +206,13 @@ end
 ---@param commit { sha: string, repo?: string, to?: string, dir?: string }
 ---@param target GopathCommitTarget
 ---@param again boolean|nil
-local function resolve_and_open(commit, target, again)
+local function resolve_and_open(commit, target, here, again)
   local cr = require("lib.nvim.git.commit_ref")
   cr.resolve_async(
     { sha = commit.sha, repo = commit.repo, to = commit.to },
     { dir = commit.dir },
     function(res)
-      if res.status == "local" then return open_local(res, target) end
+      if res.status == "local" then return open_local(res, target, here) end
       local what = commit.repo and ("%s@%s"):format(commit.repo, commit.sha) or commit.sha
       if res.status == "no_repo" then
         LOG.warn(("commit %s: %s"):format(what, res.err or "no repository"))
@@ -246,7 +260,7 @@ local function resolve_and_open(commit, target, again)
                   if url then LOG.info("it can still be opened on the web: " .. url) end
                   return
                 end
-                resolve_and_open(commit, target, true)
+                resolve_and_open(commit, target, here, true)
               end)
             end
           end
@@ -263,7 +277,7 @@ function M.open(res, mode)
   local commit = res and res.commit
   if type(commit) ~= "table" or not commit.sha then return end
   local target = vim.tbl_contains(M.TARGETS, mode) and mode or target_of(mode)
-  resolve_and_open(commit, target)
+  resolve_and_open(commit, target, still_here())
 end
 
 ---Ask where to open the commit of `res`, then open it.
@@ -284,6 +298,8 @@ function M.open_file(res, mode)
   local cf = res and res.commit_file
   if type(cf) ~= "table" then return end
   local git = require("lib.nvim.git")
+  local here = still_here()
+  local splits = mode == "window" or mode == "vsplit" or mode == "tab"
   git.run_async(
     { "show", "--no-color", cf.rev .. ":" .. cf.relpath },
     { dir = cf.dir, no_lazy_fetch = true, timeout_ms = 10000 },
@@ -296,6 +312,10 @@ function M.open_file(res, mode)
             vim.trim(r.stderr or "")
           )
         )
+        return
+      end
+      if not splits and not here() then
+        LOG.info(("%s is ready, but not opened in another buffer"):format(cf.relpath))
         return
       end
       local lines = vim.split((r.stdout:gsub("\r\n", "\n"):gsub("\n$", "")), "\n", { plain = true })
