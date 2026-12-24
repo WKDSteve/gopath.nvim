@@ -171,6 +171,7 @@ return function(H)
   )
 
   H.check("items(): a missing file is offered for a path, not for a plain word", function()
+    local resolve_at_cursor = require("gopath.resolve").resolve_at_cursor
     local dir = vim.fs.normalize(vim.fn.tempname())
     vim.fn.mkdir(dir, "p")
     vim.fn.writefile({ "x" }, dir .. "/Makefile")
@@ -204,6 +205,23 @@ return function(H)
     if vim.fn.has("win32") == 1 then
       H.eq(entries("see zzdir\\zzword there", 7), 1, "a backslash on Windows")
     end
+
+    -- the entry itself looks for no path on another computer, which `//server/...` is on Windows
+    local U = require("gopath.util.path")
+    local exists, asked = U.exists, {}
+    package.loaded["gopath.resolve"].resolve_at_cursor, U.exists =
+      function()
+        return { kind = "file", path = "//far.example/x", exists = false, source = "builtin-fallback" }
+      end, function(path)
+        asked[#asked + 1] = path
+        return false
+      end
+    local ok, err = pcall(H.with_modules, { ["ui.contextmenu"] = fake_contextmenu() }, function()
+      MENU.items()
+    end)
+    package.loaded["gopath.resolve"].resolve_at_cursor, U.exists = resolve_at_cursor, exists
+    H.truthy(ok, tostring(err))
+    H.eq(table.concat(asked, " "), "", "no look at the disk for a text with a slash")
     vim.cmd("bwipeout!")
   end)
 

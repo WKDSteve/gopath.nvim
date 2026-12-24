@@ -129,17 +129,18 @@ local MENU_RESOLVE_OPTS = { order = { "treesitter", "builtin" } }
 local function plain_word(res)
   if res.exists then return false end
   local text = (res.written and res.written[1] or {}).path
-  if res.source == "builtin-fallback" then
-    text = res.path
-    -- the last resort did not look at the disk: `Makefile`, `LICENSE`
-    local U = require("gopath.util.path")
-    if text and (U.exists(text) or U.exists(vim.fn.expand("%:p:h") .. "/" .. text)) then
-      return false
-    end
-  end
+  local last_resort = res.source == "builtin-fallback"
+  if last_resort then text = res.path end
   if not text then return false end
   if text:find("/", 1, true) or text:find("%.%w*%a%w*$") then return false end
-  return not (vim.fn.has("win32") == 1 and text:find("\\", 1, true))
+  if vim.fn.has("win32") == 1 and text:find("\\", 1, true) then return false end
+  if last_resort then
+    -- it did not look at the disk: `Makefile`, `LICENSE`. After the tests above, as a look at
+    -- `//server/x` goes to the network on Windows.
+    local U = require("gopath.util.path")
+    if U.exists(text) or U.exists(vim.fn.expand("%:p:h") .. "/" .. text) then return false end
+  end
+  return true
 end
 
 ---What a right-click here would act on.
