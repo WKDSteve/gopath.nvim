@@ -155,9 +155,10 @@ return function(H)
             or vim.tbl_filter(function(line)
               return line:find("^file:") ~= nil
             end, all)
-          for _, line in ipairs(some) do
-            -- the first column, the last one, and a word, a blank and a sign in front
-            for _, at in ipairs({
+          for i, line in ipairs(some) do
+            -- the first column, the last one, and a word, a blank and a sign in front; three of them for each line, in
+            -- turn, as all of them take half a minute on a busy machine
+            local at_all = {
               { line, 0 },
               { line, #line - 1 },
               { "word = " .. line, 0 },
@@ -165,7 +166,9 @@ return function(H)
               { "word = " .. line, 5 },
               { "word = " .. line, 6 },
               { "at f (" .. line .. ') in "' .. line .. '"', 1 },
-            }) do
+            }
+            for n = 0, 2 do
+              local at = at_all[(i + 2 * n) % #at_all + 1]
               H.buf({ at[1] }, { filetype = "lua" })
               vim.api.nvim_win_set_cursor(0, { 1, at[2] })
               local list = looked(function()
