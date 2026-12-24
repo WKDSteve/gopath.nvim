@@ -28,6 +28,7 @@ return {
       _G.setup()
       _G.write("src/deep/target.lua")
       _G.write("src/other.lua")
+      _G.write("src/two words/x.lua")
       require("filetree").setup({
         adapter = "native",
         native = { watch = false, group_empty_dirs = false },
@@ -78,5 +79,16 @@ return {
       note = "the command does the same with the tree already open",
     },
     { wait = [[_G.revealed("src/other.lua")]], timeout = 10000 },
+
+    {
+      lua = [[vim.api.nvim_buf_set_lines(0, 0, -1, false, { "see src/deep/ here", 'see "src/two words/" here' })
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })]],
+      note = "two folders, one with a blank in its name",
+    },
+    { keys = "gT", note = "gT on a folder: the cursor of the tree is on the folder" },
+    { wait = [[_G.revealed("src/deep")]], timeout = 10000 },
+    { lua = [[vim.api.nvim_win_set_cursor(0, { 2, 11 })]] },
+    { keys = "gT" },
+    { wait = [[_G.revealed("src/two words")]], timeout = 10000 },
   },
 }
