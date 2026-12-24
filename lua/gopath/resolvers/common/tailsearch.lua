@@ -25,7 +25,7 @@ local uv = vim.uv or vim.loop
 ---@return string
 local function normalize(p)
   if type(p) ~= "string" then return "" end
-  local ok, r = pcall(vim.fs.normalize, (p:gsub("\\", "/")))
+  local ok, r = pcall(vim.fs.normalize, (p:gsub("\\", "/")), { expand_env = false })
   return (ok and r) or p
 end
 

@@ -54,7 +54,7 @@ function M.first_existing(candidates)
   for i = 1, #candidates do
     local p = candidates[i]
     if p and p ~= "" then
-      local norm = vim.fs.normalize(p)
+      local norm = vim.fs.normalize(p, { expand_env = false })
       if PATH.exists(norm) then return vim.fn.fnamemodify(norm, ":p") end
     end
   end
