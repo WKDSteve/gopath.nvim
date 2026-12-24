@@ -1,5 +1,6 @@
--- scripts/ci/specs/python_relative_name_spec.lua
--- `from . import x`: the cursor on `x` asks for the module x when the package has one, not for its __init__.py.
+-- scripts/ci/specs/python_imported_name_spec.lua
+-- `from . import x`, `from pkg import x`: the cursor on `x` asks for the module x when the package has one, not for its
+-- __init__.py.
 
 ---@param H table
 return function(H)
@@ -9,6 +10,7 @@ return function(H)
   ---@param cases { [1]: string, [2]: string, [3]: string }[]
   local function check(cases)
     local root = H.tmpdir()
+    H.write(root .. "/pyproject.toml", { "" })
     for _, file in ipairs({
       "app/__init__.py",
       "app/up.py",
@@ -66,6 +68,20 @@ return function(H)
       { "from .pack import sub", "pack", "app/inner/pack/__init__.py" },
       { "from .pack import name", "name", "app/inner/pack/__init__.py" },
       { "from .plain import sub", "sub", "app/inner/plain.py" },
+    })
+  end)
+
+  H.check("python: an absolute import answers as a relative one", function()
+    check({
+      { "from app import up", "up", "app/up.py" },
+      { "from app import inner", "inner", "app/inner/__init__.py" },
+      { "from app.inner import name, mod as m", "as m", "app/inner/mod.py" },
+      { "from app.inner import (mod, pack)", "pack", "app/inner/pack/__init__.py" },
+      { "from app.inner.bare import sub", "sub", "app/inner/bare/sub.py" },
+      { "from pack import sub", "sub", "app/inner/pack/sub.py" }, -- beside the file
+      { "from app import name", "name", "app/__init__.py" },
+      { "from app import up", "app", "app/__init__.py" },
+      { "from app.inner.plain import sub", "sub", "app/inner/plain.py" },
     })
   end)
 end
