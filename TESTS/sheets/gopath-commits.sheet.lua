@@ -26,7 +26,11 @@ return {
       _G.write("up/a.txt", { "alpha", "three" })
       _G.git("up", { "commit", "-q", "-am", "c3: a.txt again" })
       _G.C3 = _G.git("up", { "rev-parse", "HEAD" })
-      _G.write("work/NOTES.md", { "first " .. _G.C1:sub(1, 10), "later " .. _G.C3:sub(1, 10) })
+      -- a hash is told from a number by a letter in it, and one in a hundred has none in its first ten digits
+      _G.short = function(sha)
+        return sha:sub(1, math.max(10, sha:find("%a") or 0, sha:find("%d") or 0))
+      end
+      _G.write("work/NOTES.md", { "first " .. _G.short(_G.C1), "later " .. _G.short(_G.C3) })
       vim.cmd.edit(vim.fn.fnameescape(_G.DIR .. "/work/NOTES.md"))
       -- the selector: remembers what it was asked; a step answers
       vim.ui.select = function(items, opts, on_choice)
