@@ -320,7 +320,7 @@ function M.written_tail(text)
   return (tail:gsub("^%.%.+", ""):gsub("^/+", ""))
 end
 
----The index hits for `tail`. With `opts.literal` only by the suffixes that still hold its blank: the
+---The index hits for `tail`. With `opts.literal` only by the suffixes that still hold its blank or `$`: the
 ---rest of `my docs/plain.md` is any plain.md.
 ---@internal
 ---@param tail string
@@ -329,7 +329,7 @@ end
 local function indexed(tail, opts)
   if not opts.literal then return M.cache_lookup(tail, opts.max_components) end
   return first_in_cache(vim.tbl_filter(function(suffix)
-    return suffix:find("%s") ~= nil
+    return suffix:find("[%s$]") ~= nil
   end, M.suffix_candidates(tail, opts.max_components or 6)))
 end
 
