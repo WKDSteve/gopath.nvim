@@ -139,4 +139,27 @@ return function(H)
     H.is_nil(opened)
     H.eq(offered, "notes/no/such.lua", "not the whole bracket")
   end)
+
+  H.check("gF: the offer to create a file has its whole name", function()
+    local root = tree({ "notes/my docs/there.md" })
+    for _, case in ipairs({
+      { "[a](my notes.md)", "notes", "my notes.md" },
+      { "[a](my notes.md)", "my", "my notes.md" },
+      { "[a](<sub/my notes.md>)", "notes", "sub/my notes.md" },
+      { '"my notes.md"', "notes", "my notes.md" },
+      { "`sub/my notes.md:3`", "notes", "sub/my notes.md" },
+      { '"my docs/plain.md"', "plain", "my docs/plain.md" }, -- the folder is there
+      { "$types.ts", "types", "$types.ts" },
+      { "docs/$HOME.md", "docs", "docs/$HOME.md" },
+      -- a word in front of a path, or two paths
+      { "(see also no/such.lua)", "such", "no/such.lua" },
+      { '"see no/such.lua"', "such", "no/such.lua" },
+      { "`nvim such.lua`", "such", "such.lua" },
+      { '"no/such.lua such.txt"', "no", "no/such.lua" },
+    }) do
+      local opened, offered = gf(root, case[1], case[2])
+      H.is_nil(opened, case[1])
+      H.eq(offered, "notes/" .. case[3], case[1] .. " @ " .. case[2])
+    end
+  end)
 end
