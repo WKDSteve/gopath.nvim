@@ -95,7 +95,7 @@ stage falling through to the next on dispatch failure rather than only
 when the stage is merely unavailable:
 [open.nvim](https://github.com/WKDSteve/open.nvim)'s `default` handler
 (if installed) → lib.nvim's cross-platform system opener → a minimal
-built-in per-OS opener (`open`/`xdg-open`/`explorer.exe`).
+built-in per-OS opener (`open`/`xdg-open`/`rundll32.exe`).
 
 A `file:` link that names a program, or a file on another computer, is reported
 and not opened by any of them (`lib.nvim.fs.open.is_program`; without that
