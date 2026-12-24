@@ -44,7 +44,7 @@ external-opener heuristic below — both warn instead of prompting when the
 resolved path does not exist. `open_explorer` is backed by
 [lib.nvim's `cross.reveal_in_fm`](https://github.com/WKDSteve/lib.nvim),
 falling back to a minimal built-in per-OS reveal
-(`explorer.exe /select,`/`open -R`/`xdg-open`) when lib.nvim is absent.
+(`explorer.exe`/`open -R`/`xdg-open`) when lib.nvim is absent.
 `open_filetree` is backed by
 [filetree.nvim](https://github.com/WKDSteve/filetree.nvim)'s
 `adapter.open_reveal()` — a soft dependency with no fallback: it warns

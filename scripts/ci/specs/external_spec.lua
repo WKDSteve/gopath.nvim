@@ -414,7 +414,7 @@ return function(H)
     elseif vim.fn.has("unix") == 1 then
       return { "xdg-open", vim.fn.fnamemodify(path, ":h") }
     end
-    return { "explorer.exe", "/select," .. path:gsub("/", "\\") }
+    return { "explorer.exe", (vim.fn.fnamemodify(path, ":h"):gsub("/", "\\")) }
   end
 
   ---Replace `vim.fn.jobstart` while `fn` runs; returns the argv it saw.
@@ -457,6 +457,7 @@ return function(H)
 
   H.check("revealer: a failing reveal_in_fm degrades to the minimal per-OS argv", function()
     H.with_modules({
+      ["lib.nvim.cross.reveal_in_fm.explorer"] = false,
       ["lib.nvim.cross.reveal_in_fm"] = function()
         return false, "no file manager"
       end,
@@ -487,21 +488,54 @@ return function(H)
     H.fresh("gopath.external.helpers.revealer")
   end)
 
-  if vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1 then
-    H.check("revealer (Windows): '/select,' and the path stay one argument", function()
-      H.with_modules({ ["lib.nvim.cross.reveal_in_fm"] = false }, function()
-        local revealer = require("gopath.external.helpers.revealer")
-        local argv = with_jobstart(3, function()
-          H.capture_notify(function()
-            revealer.reveal("C:/Users/me/a.txt")
+  H.check(
+    "revealer (Windows): lib.nvim selects the file, without it the folder is opened",
+    function()
+      local real_has = vim.fn.has
+      local function on_windows(explorer, fn)
+        H.with_modules({
+          ["lib.nvim.cross.reveal_in_fm"] = false,
+          ["lib.nvim.cross.reveal_in_fm.explorer"] = explorer,
+        }, function()
+          local revealer = require("gopath.external.helpers.revealer")
+          H.with_field(vim.fn, "has", function(feature)
+            if feature == "win32" or feature == "win64" then return 1 end
+            if feature == "unix" or feature == "mac" or feature == "macunix" then return 0 end
+            return real_has(feature)
+          end, function()
+            H.capture_notify(function()
+              fn(revealer)
+            end)
           end)
+        end, { unload = { "gopath.external.helpers.revealer" } })
+        H.fresh("gopath.external.helpers.revealer")
+      end
+
+      local selected, answer = {}, true
+      local fake = {
+        select = function(path)
+          selected[#selected + 1] = path
+          return answer, not answer and "refused" or nil
+        end,
+      }
+      on_windows(fake, function(revealer)
+        local argv = with_jobstart(3, function()
+          H.eq(revealer.reveal("C:/a, b/c.txt"), true)
+          answer = false
+          H.eq(revealer.reveal("C:/a, b/c.txt"), false, "a refusal is a failure")
         end)
-        H.eq(#argv, 2, "two arguments, not three")
-        H.eq(argv[2], [[/select,C:\Users\me\a.txt]], "no space after the comma")
-      end, { unload = { "gopath.external.helpers.revealer" } })
-      H.fresh("gopath.external.helpers.revealer")
-    end)
-  end
+        H.is_nil(argv, "no argv list")
+      end)
+      H.same(selected, { "C:/a, b/c.txt", "C:/a, b/c.txt" })
+
+      on_windows(false, function(revealer)
+        local argv = with_jobstart(3, function()
+          H.eq(revealer.reveal("C:/a, b/c.txt"), true)
+        end)
+        H.same(argv, { "explorer.exe", [[C:\a, b]] })
+      end)
+    end
+  )
 
   -- ── pdf chooser ────────────────────────────────────────────────────────────
 
