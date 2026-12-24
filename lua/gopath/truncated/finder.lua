@@ -4,6 +4,7 @@
 --- Tries fd/fdfind first, falls back to rg.
 
 local LOG = require("gopath.util.log")
+local PATH = require("gopath.util.path")
 
 local M = {}
 local uv = vim.uv or vim.loop
@@ -44,15 +45,28 @@ local function search_root(tail, root, tool)
   local basename = tail:match("([^/]+)$") or tail
   local cmd
   if tool == "fd" or tool == "fdfind" then
-    cmd = { tool, "--type", "f", "--hidden", "--follow", "--no-ignore-vcs", basename, root }
+    -- the name is text, not a pattern (`a+b.md`), and may start with a dash
+    cmd = { tool, "--type", "f", "--hidden", "--follow", "--no-ignore-vcs", "--fixed-strings" }
+    vim.list_extend(cmd, { "--", basename, root })
   else
-    cmd = { "rg", "--files", "--hidden", "-g", basename, root }
+    local glob = basename:gsub("[%*%?%[%]{}!\\]", "\\%0")
+    cmd = {
+      "rg",
+      "--files",
+      "--hidden",
+      "--follow",
+      "--no-ignore-vcs",
+      "--glob=**/" .. glob,
+      "--",
+      root,
+    }
   end
 
   local ok, proc = pcall(vim.system, cmd, { text = true })
   if not ok or not proc then return {} end
   local res = proc:wait()
-  if not res or res.code ~= 0 or not res.stdout or res.stdout == "" then return {} end
+  -- the exit code is not the answer: rg reports 2 for one unreadable folder and still lists the rest
+  if not res or not res.stdout or res.stdout == "" then return {} end
 
   local out = {}
   for line in res.stdout:gmatch("[^\r\n]+") do
@@ -161,7 +175,8 @@ end
 
 ---Non-blocking variant of `find`. Walks `roots` with bounded concurrency via
 ---libuv `fs_scandir` (no external tool required) and collects files whose path
----ends with `tail`. Stops early once `limit` matches are found.
+---ends with `tail`. Stops early once `limit` matches are found. A linked file counts as a file; a linked folder is
+---walked when it leads out of the roots (dotfiles), once, and never when it holds a root or the home folder.
 ---@param tail string  cleaned tail (no :line:col, normalized slashes)
 ---@param opts table|nil  { roots?: string[], limit?: integer, max_concurrency?: integer }
 ---@param on_done fun(matches: string[])  called once with all matches (may be async)
@@ -180,6 +195,7 @@ function M.find_async(tail, opts, on_done)
   local excluded, max_depth = walk_settings()
 
   local queue = {} -- pending { dir, depth }
+  local walked = {} -- real paths of the roots and of the linked folders that were followed
   local seen = {} -- de-dupe matches
   local results = {}
   local active = 0
@@ -189,7 +205,24 @@ function M.find_async(tail, opts, on_done)
   for i = 1, #roots do
     if type(roots[i]) == "string" and roots[i] ~= "" then
       queue[#queue + 1] = { dir = roots[i], depth = 0 }
+      walked[#walked + 1] = uv.fs_realpath(roots[i])
     end
+  end
+  local home = uv.os_homedir() or ""
+
+  ---@param dir string
+  ---@return boolean
+  local function follow(dir)
+    local real = uv.fs_realpath(dir)
+    if not real then return false end
+    for _, w in ipairs(walked) do
+      if real == w or vim.startswith(real, w .. "/") or vim.startswith(w, real .. "/") then
+        return false
+      end
+    end
+    if real == "/" or real == home or vim.startswith(home, real .. "/") then return false end
+    walked[#walked + 1] = real
+    return true
   end
 
   ---Signal completion exactly once, handing control back to the main loop.
@@ -223,6 +256,8 @@ function M.find_async(tail, opts, on_done)
         if not name then break end
 
         local full = item.dir .. "/" .. name
+        local linked = typ == "link"
+        typ = PATH.entry_type(full, typ)
         if typ == "file" then
           local norm = vim.fs.normalize(full)
           if path_ends_with(norm, tail) and not seen[norm] then
@@ -234,7 +269,12 @@ function M.find_async(tail, opts, on_done)
               return
             end
           end
-        elseif typ == "directory" and not excluded[name] and item.depth < max_depth then
+        elseif
+          typ == "directory"
+          and not excluded[name]
+          and item.depth < max_depth
+          and (not linked or follow(full))
+        then
           queue[#queue + 1] = { dir = full, depth = item.depth + 1 }
         end
       end

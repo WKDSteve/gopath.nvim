@@ -7,11 +7,11 @@ local M = {}
 ---Preserves :line:col, (line), and other location formats
 ---@return string|nil token Full token including location info
 function M.extract_at_cursor()
-  local line = vim.api.nvim_get_current_line()
+  local line = require("gopath.util.path").blank_signs(vim.api.nvim_get_current_line())
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
 
-  -- Path characters: alphanumeric, /, \, -, _, ., :, (, ), +, ~, @
-  local path_chars = "[%w/\\%.%-%_:%(%)%+~@]"
+  -- Path characters: alphanumeric, /, \, -, _, ., :, (, ), +, ~, @, and the bytes of a non-ASCII letter
+  local path_chars = "[%w/\\%.%-%_:%(%)%+~@\128-\255]"
 
   -- On blank space with no token right before it, read the next token after the cursor, as
   -- `<cfile>` does. Without this, the `<cfile>` fallback in get_token answers instead and

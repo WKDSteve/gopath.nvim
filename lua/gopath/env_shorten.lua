@@ -173,7 +173,8 @@ end
 local function shorten_prefix(line, abs_dir, var_name)
   local norm_dir = abs_dir:gsub("\\", "/"):gsub("/$", "")
   if norm_dir == "" then return line, 0 end
-  local dir_lower = norm_dir:lower()
+  -- upper and lower case are the same folder on Windows and macOS only
+  local any_case = norm_dir:match("^%a:") or is_windows() or vim.fn.has("mac") == 1
   local dir_len = #norm_dir
   local repl = "$" .. var_name
 
@@ -184,7 +185,7 @@ local function shorten_prefix(line, abs_dir, var_name)
       -- Same length as norm_dir when sliced: gsub("\\","/") only ever swaps
       -- one character for one character, so the index alignment below holds.
       local candidate = line:sub(i, i + dir_len - 1):gsub("\\", "/")
-      if candidate:lower() == dir_lower then
+      if candidate == norm_dir or (any_case and candidate:lower() == norm_dir:lower()) then
         local after = line:sub(i + dir_len, i + dir_len)
         if after == "" or after:match("[/\\]") or not after:match("[%w_%.%-]") then
           out[#out + 1] = repl

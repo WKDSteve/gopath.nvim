@@ -19,6 +19,7 @@ local M = {}
 
 local safe = require("gopath.util.safe_notify")
 local LOG = require("gopath.util.log")
+local PATH = require("gopath.util.path")
 local uv = vim.loop
 
 ---Deterministic, filesystem-safe short key for `s`. Not cryptographic --
@@ -43,7 +44,9 @@ end
 local function roots_fingerprint(roots)
   local normalized = {}
   for i, r in ipairs(roots) do
-    normalized[i] = (r:gsub("\\", "/")):lower()
+    local dir = r:gsub("\\", "/")
+    -- on Linux `/src/App` and `/src/app` are two folders with an index each
+    normalized[i] = vim.fn.has("win32") == 1 and dir:lower() or dir
   end
   table.sort(normalized)
   return table.concat(normalized, "\n")
@@ -397,7 +400,8 @@ local function scan_roots_bounded(roots, on_done)
         if not name then break end
 
         local full_path = item.dir .. "/" .. name
-        if typ == "file" then
+        -- a linked file (dotfiles) is a file; linked folders are left to the live search
+        if typ ~= "directory" and PATH.entry_type(full_path, typ) == "file" then
           if count < max_paths then
             count = count + 1
             files[#files + 1] = full_path
@@ -801,15 +805,29 @@ function M.search(tail)
   -- Non-nil only for multi-segment tails; doubles as the Strategy-2 guard below.
   local last_part = (#tail_parts > 1) and tail_parts[#tail_parts] or nil
 
+  -- a tail that is one bare word is a whole name: `a` is not the end of `.testing.lua`
+  local whole_name = not normalized_tail:find("[/.]")
+
   local matches = {}
+  local other_case, exact = {}, false -- index in `matches` of a tail match that differs in case only
+  local raw_tail = tail:gsub("\\", "/")
   local paths, norm = state.paths, state.norm
 
   for i = 1, #paths do
     local normalized_path = norm[i]
 
     -- Strategy 1: exact tail match (path ends with the exact tail)
-    if #normalized_path >= tail_len and normalized_path:sub(-tail_len) == normalized_tail then
+    if
+      #normalized_path >= tail_len
+      and normalized_path:sub(-tail_len) == normalized_tail
+      and (not whole_name or normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/")
+    then
       matches[#matches + 1] = paths[i]
+      if paths[i]:gsub("\\", "/"):sub(-tail_len) == raw_tail then
+        exact = true
+      else
+        other_case[#matches] = true
+      end
 
     -- Strategy 2: sequential part match -- all tail parts appear in path in order.
     -- Guarded by a plain-substring pre-check on the tail's LAST segment: the
@@ -828,6 +846,15 @@ function M.search(tail)
       -- All tail parts found in sequence
       if tail_idx > #tail_parts then matches[#matches + 1] = paths[i] end
     end
+  end
+
+  -- `Makefile` and `makefile` are two files on Linux: the spelling that was asked for wins
+  if exact and next(other_case) then
+    local kept = {}
+    for i, p in ipairs(matches) do
+      if not other_case[i] then kept[#kept + 1] = p end
+    end
+    return kept
   end
 
   return matches
