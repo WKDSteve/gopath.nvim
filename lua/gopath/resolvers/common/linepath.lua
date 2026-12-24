@@ -118,7 +118,7 @@ function M.resolve(text, opts)
 
     -- 1) Try absolute path as-is: the literal name first, since `normalize` expands a file called `$HOME.md`
     local norm = vim.fs.normalize(path, { expand_env = false })
-    local st = path:match("^/") and uv.fs_stat(norm)
+    local st = (path:match("^/") or path:match("^%a:/")) and uv.fs_stat(norm)
     if not (st and st.type == "file") then
       norm = vim.fs.normalize(path)
       st = uv.fs_stat(norm)

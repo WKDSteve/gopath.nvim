@@ -62,6 +62,8 @@ return function(H)
       "a tail keeps its letters"
     )
     H.eq((TS.sanitize(".../a+b.md")), "a+b.md", "and its plus sign")
+    H.eq((TS.sanitize("…/docs/a.md:7")), "docs/a.md", "the one-character ellipsis is cut")
+    H.eq((TS.sanitize("…/docs/a.md")), "docs/a.md", "without a line too")
   end)
 
   H.check("a file called $HOME.md opens under that name", function()
@@ -111,6 +113,9 @@ return function(H)
     H.contains(argvs[1], "--fixed-strings")
     H.eq(argvs[1][#argvs[1] - 2], "--", "a name with a leading dash is no option")
     H.contains(argvs[2], "--glob=**/\\[x\\]+.md")
+    -- both read what git ignores and follow links: not into these
+    H.contains(argvs[1], "--exclude=node_modules")
+    H.contains(argvs[2], "--glob=!node_modules")
   end)
 
   H.check("two names that differ in case only: the spelling asked for wins", function()
@@ -124,6 +129,22 @@ return function(H)
     end)
     state.paths, state.norm = paths, norm
     if not ok then error(err, 0) end
+  end)
+
+  H.check("a linked folder is walked once, also when the link leads back", function()
+    local base = H.tmpdir()
+    local root, dotfiles = base .. "/root", H.tmpdir()
+    H.write(root .. "/conf/own.lua", { "" })
+    H.write(dotfiles .. "/nvim/deep/linked.lua", { "" })
+    -- a junction needs no privilege on Windows
+    local function link(target, at)
+      assert(vim.uv.fs_symlink(target, at, { dir = true, junction = true }))
+    end
+    link(dotfiles .. "/nvim", root .. "/conf/nvim")
+    link(root .. "/conf", root .. "/again")
+    link(base, root .. "/up")
+    H.eq(#live("deep/linked.lua", root), 1, "a file in a linked folder")
+    H.eq(#live("own.lua", root), 1, "a link into the root, or to what holds it, is not walked")
   end)
 
   if windows then return end

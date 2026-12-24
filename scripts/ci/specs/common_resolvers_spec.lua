@@ -50,26 +50,25 @@ return function(H)
     -- `expand_left` returns `j + 1` when it stopped on a terminator;
     -- `expand_right` returns `j`. The right-hand terminator therefore lands
     -- inside the candidate, and only *bracket* terminators are cleaned up
-    -- afterwards (by `strip_wrappers`). A space, comma, semicolon or quote
-    -- stays put:
+    -- afterwards (by `strip_wrappers`), and a blank. A comma, semicolon or
+    -- quote stays put:
     local function raw_of(line)
       local out = find.by_extension(line)
       return out[1] and out[1].raw or nil
     end
     H.eq(
       raw_of("see lua/gopath/config.lua for all defaults"),
-      "lua/gopath/config.lua ",
-      "BUG: space"
+      "lua/gopath/config.lua",
+      "a blank is cut"
     )
     H.eq(raw_of("edit docs/a.md, then run"), "docs/a.md,", "BUG: comma")
     H.eq(raw_of('open "docs/a.md" now'), 'docs/a.md"', "BUG: closing quote")
-    H.eq(raw_of("docs/a.md at end of line"), "docs/a.md ", "BUG: space again")
-    H.eq(raw_of("tail is docs/a.md"), "docs/a.md", "only a path at the very end comes out clean")
+    H.eq(raw_of("docs/a.md at end of line"), "docs/a.md", "a blank again")
+    H.eq(raw_of("tail is docs/a.md"), "docs/a.md", "a path at the very end comes out clean")
 
-    -- Why it matters, and why it is easy to miss on Windows: the Win32 API
-    -- silently tolerates a trailing space, so exactly the case that leaves one
-    -- keeps working there and fails on Linux/macOS. A trailing comma or quote
-    -- fails everywhere.
+    -- Why the blank matters: the Win32 API silently tolerates a trailing space,
+    -- so the buffer got a name that ends with one there, and Linux/macOS did not
+    -- find the file. A trailing comma or quote fails everywhere.
     local dir = H.tmpdir()
     local file = H.write(dir .. "/a.md", { "" })
     H.eq(vim.uv.fs_stat(file) ~= nil, true, "the file itself")

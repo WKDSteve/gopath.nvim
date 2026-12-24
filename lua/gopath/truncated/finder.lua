@@ -34,8 +34,54 @@ local function path_ends_with(abs, tail)
   return abs:sub(#abs - #tail, #abs - #tail) == "/"
 end
 
+---Pull excluded-dir / max-depth settings from the truncated config (with
+---sensible fallbacks) so the async walk matches the cache's scan behaviour.
+---@internal
+---@return table<string, boolean> excluded, integer max_depth
+local function walk_settings()
+  local excluded = {
+    [".git"] = true,
+    [".github"] = true,
+    [".svn"] = true,
+    [".hg"] = true,
+    ["node_modules"] = true,
+    ["target"] = true,
+    ["build"] = true,
+    ["dist"] = true,
+    [".cache"] = true,
+    [".venv"] = true,
+    ["venv"] = true,
+    ["__pycache__"] = true,
+    [".nuxt"] = true,
+    [".next"] = true,
+    [".turbo"] = true,
+    ["tmp"] = true,
+    ["temp"] = true,
+    ["vendor"] = true,
+  }
+  local max_depth = 8
+  local ok, cfg = pcall(function()
+    return require("gopath.config").get()
+  end)
+  if ok and cfg and cfg.truncated then
+    if type(cfg.truncated.excluded_dirs) == "table" then
+      excluded = {}
+      for _, d in ipairs(cfg.truncated.excluded_dirs) do
+        excluded[d] = true
+      end
+    end
+    if type(cfg.truncated.max_depth) == "number" then
+      -- allow a couple of extra levels for tail matches that sit deeper than
+      -- the cache index would normally reach
+      max_depth = cfg.truncated.max_depth + 2
+    end
+  end
+  return excluded, max_depth
+end
+
 ---Search one root directory for files whose basename matches the tail's filename.
----All results are filtered by path_ends_with.
+---All results are filtered by path_ends_with. The tools follow links and read what git ignores, so the folders of
+---`truncated.excluded_dirs` (`.git`, `node_modules`, ...) are left out, as in the async walk.
 ---@internal
 ---@param tail string  e.g. "neo-tree/ui/renderer.lua"
 ---@param root string  directory to search
@@ -43,23 +89,30 @@ end
 ---@return string[]
 local function search_root(tail, root, tool)
   local basename = tail:match("([^/]+)$") or tail
+  local excluded = vim.tbl_keys((walk_settings()))
+  table.sort(excluded)
+  ---@param name string
+  ---@return string
+  local function literal(name)
+    return (name:gsub("[%*%?%[%]{}!\\]", "\\%0"))
+  end
+
   local cmd
   if tool == "fd" or tool == "fdfind" then
     -- the name is text, not a pattern (`a+b.md`), and may start with a dash
     cmd = { tool, "--type", "f", "--hidden", "--follow", "--no-ignore-vcs", "--fixed-strings" }
+    for _, name in ipairs(excluded) do
+      cmd[#cmd + 1] = "--exclude=" .. literal(name)
+    end
     vim.list_extend(cmd, { "--", basename, root })
   else
-    local glob = basename:gsub("[%*%?%[%]{}!\\]", "\\%0")
-    cmd = {
-      "rg",
-      "--files",
-      "--hidden",
-      "--follow",
-      "--no-ignore-vcs",
-      "--glob=**/" .. glob,
-      "--",
-      root,
-    }
+    cmd = { "rg", "--files", "--hidden", "--follow", "--no-ignore-vcs" }
+    cmd[#cmd + 1] = "--glob=**/" .. literal(basename)
+    -- behind the name: the last glob that matches wins. Without a slash: a root may itself lie below `build`.
+    for _, name in ipairs(excluded) do
+      cmd[#cmd + 1] = "--glob=!" .. literal(name)
+    end
+    vim.list_extend(cmd, { "--", root })
   end
 
   local ok, proc = pcall(vim.system, cmd, { text = true })
@@ -128,51 +181,6 @@ end
 
 -- ── Async live search (non-blocking) ─────────────────────────────────────────
 
----Pull excluded-dir / max-depth settings from the truncated config (with
----sensible fallbacks) so the async walk matches the cache's scan behaviour.
----@internal
----@return table<string, boolean> excluded, integer max_depth
-local function walk_settings()
-  local excluded = {
-    [".git"] = true,
-    [".github"] = true,
-    [".svn"] = true,
-    [".hg"] = true,
-    ["node_modules"] = true,
-    ["target"] = true,
-    ["build"] = true,
-    ["dist"] = true,
-    [".cache"] = true,
-    [".venv"] = true,
-    ["venv"] = true,
-    ["__pycache__"] = true,
-    [".nuxt"] = true,
-    [".next"] = true,
-    [".turbo"] = true,
-    ["tmp"] = true,
-    ["temp"] = true,
-    ["vendor"] = true,
-  }
-  local max_depth = 8
-  local ok, cfg = pcall(function()
-    return require("gopath.config").get()
-  end)
-  if ok and cfg and cfg.truncated then
-    if type(cfg.truncated.excluded_dirs) == "table" then
-      excluded = {}
-      for _, d in ipairs(cfg.truncated.excluded_dirs) do
-        excluded[d] = true
-      end
-    end
-    if type(cfg.truncated.max_depth) == "number" then
-      -- allow a couple of extra levels for tail matches that sit deeper than
-      -- the cache index would normally reach
-      max_depth = cfg.truncated.max_depth + 2
-    end
-  end
-  return excluded, max_depth
-end
-
 ---Non-blocking variant of `find`. Walks `roots` with bounded concurrency via
 ---libuv `fs_scandir` (no external tool required) and collects files whose path
 ---ends with `tail`. Stops early once `limit` matches are found. A linked file counts as a file; a linked folder is
@@ -202,25 +210,37 @@ function M.find_async(tail, opts, on_done)
   local qhead = 1
   local done = false
 
+  -- one spelling to compare real paths: Windows answers with backslashes and folds case
+  local windows = vim.fn.has("win32") == 1
+  ---@param p string|nil
+  ---@return string|nil
+  local function real_path(p)
+    local real = p and uv.fs_realpath(p)
+    if not real then return nil end
+    real = real:gsub("\\", windows and "/" or "\\"):gsub("/+$", "")
+    return windows and real:lower() or real
+  end
+
   for i = 1, #roots do
     if type(roots[i]) == "string" and roots[i] ~= "" then
       queue[#queue + 1] = { dir = roots[i], depth = 0 }
-      walked[#walked + 1] = uv.fs_realpath(roots[i])
+      walked[#walked + 1] = real_path(roots[i])
     end
   end
-  local home = uv.os_homedir() or ""
+  local home = real_path(uv.os_homedir()) or ""
 
   ---@param dir string
   ---@return boolean
   local function follow(dir)
-    local real = uv.fs_realpath(dir)
+    local real = real_path(dir)
     if not real then return false end
     for _, w in ipairs(walked) do
       if real == w or vim.startswith(real, w .. "/") or vim.startswith(w, real .. "/") then
         return false
       end
     end
-    if real == "/" or real == home or vim.startswith(home, real .. "/") then return false end
+    -- the home folder or what holds it, the root of the disk included
+    if real == home or vim.startswith(home .. "/", real .. "/") then return false end
     walked[#walked + 1] = real
     return true
   end

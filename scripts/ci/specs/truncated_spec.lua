@@ -1197,6 +1197,15 @@ return function(H)
     return argvs
   end
 
+  ---The argv without the excluded folders (path_names_spec.lua looks at those).
+  ---@param argv string[]
+  ---@return string[]
+  local function without_excludes(argv)
+    return vim.tbl_filter(function(arg)
+      return not arg:find("^%-%-exclude=") and not arg:find("^%-%-glob=!")
+    end, argv)
+  end
+
   H.check("find: fd is preferred, and gets the basename plus the root", function()
     local root = H.tmpdir()
     H.write(root .. "/a/b/x.lua", { "" })
@@ -1205,7 +1214,7 @@ return function(H)
       H.eq(#hits, 1, "the tool's output is filtered by the tail, then returned")
     end)
     H.eq(#argvs, 1, "one invocation, one root")
-    H.same(argvs[1], {
+    H.same(without_excludes(argvs[1]), {
       "fd",
       "--type",
       "f",
@@ -1234,7 +1243,7 @@ return function(H)
       local hits = finder.find("deep/x.lua", { roots = { root } })
       H.eq(#hits, 1)
     end)
-    H.same(argvs[1], {
+    H.same(without_excludes(argvs[1]), {
       "rg",
       "--files",
       "--hidden",

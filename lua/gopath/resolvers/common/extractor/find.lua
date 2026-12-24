@@ -139,7 +139,8 @@ function M.by_extension(line)
       local ext_end = found + #ext - 1
       local left = helpers.expand_left(line, found)
       local right = helpers.expand_right(line, ext_end + 1)
-      local raw = strip_wrappers(line:sub(left, right))
+      -- `right` is on the blank behind the path; Windows would find the file under that name too
+      local raw = strip_wrappers((line:sub(left, right):gsub("%s+$", "")))
       -- Only keep if it looks path-like
       if
         raw:match("[/\\]")

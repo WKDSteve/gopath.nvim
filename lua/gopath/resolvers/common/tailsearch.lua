@@ -241,7 +241,8 @@ end
 ---@return string tail, integer|nil line, integer|nil col
 function M.sanitize(raw)
   if type(raw) ~= "string" then return "", nil, nil end
-  raw = require("gopath.util.path").blank_signs(raw)
+  -- trimmed: the `…` in front of a cut path is a blank now
+  raw = vim.trim(require("gopath.util.path").blank_signs(raw))
   raw = raw:gsub("[%)%]%.,;:]+$", "") -- trailing punctuation
 
   local base, l, c = raw:match("^(.-):(%d+):(%d+)$")
