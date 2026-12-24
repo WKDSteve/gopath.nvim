@@ -403,7 +403,7 @@ local function sort_chunks(chunks)
       local a, a_end = first, math.min(first + width - 1, n)
       local b, b_end = first + width, math.min(first + 2 * width - 1, n)
       for i = first, math.max(a_end, b_end) do
-        if b > b_end or (a <= a_end and not (from[b].dir < from[a].dir)) then
+        if b > b_end or (a <= a_end and from[b].dir >= from[a].dir) then
           to[i], a = from[a], a + 1
         else
           to[i], b = from[b], b + 1

@@ -251,8 +251,16 @@ return function(H)
         end
       end
       wait(function()
-        if uv.fs_stat(file) then
-          local paths = read(file).paths
+        -- Windows opens no file in the moment it is being replaced: that reader finds nothing, never a part
+        local fd = io.open(file, "rb")
+        if fd then
+          fd:close()
+          local got, index = pcall(read, file)
+          if not got and tostring(index):find("Permission denied", 1, true) then
+            return left == 0
+          end
+          H.truthy(got, tostring(index))
+          local paths = index.paths
           H.truthy(#paths == #a or #paths == #b, "a whole list, got " .. #paths)
           H.truthy(vim.deep_equal(paths, #paths == #a and a or b), "of one editor")
           reads = reads + 1
@@ -260,6 +268,41 @@ return function(H)
         return left == 0
       end, "every write finished")
       H.truthy(reads > 0, "the file was read meanwhile")
+      H.same(names(dir), { vim.fs.basename(file) })
+    end)
+  end)
+
+  H.check("save: a target that is in use for a moment is replaced once it is free", function()
+    with_file(function(file, dir)
+      H.write(file, { '{"paths":["/r/old.lua"],"scan_roots":[],"version":1}' })
+      local rename, tries, written = uv.fs_rename, 0, nil
+      -- in the module the function is wrapped when it loads
+      package.loaded["gopath.truncated.index_file"] = nil
+      H.with_field(uv, "fs_rename", function(from, to, cb)
+        tries = tries + 1
+        if tries < 3 then
+          vim.schedule(function()
+            cb("EPERM: operation not permitted: " .. from)
+          end)
+          return
+        end
+        return rename(from, to, cb)
+      end, function()
+        require("gopath.truncated.index_file").write(
+          file,
+          { paths = { "/r/new.lua" }, scan_roots = {}, version = 1 },
+          function(ok)
+            written = ok
+          end
+        )
+        wait(function()
+          return written ~= nil
+        end, "the save finished")
+      end)
+      package.loaded["gopath.truncated.index_file"] = nil
+      H.eq(written, true)
+      H.eq(tries, 3)
+      H.same(read(file).paths, { "/r/new.lua" })
       H.same(names(dir), { vim.fs.basename(file) })
     end)
   end)

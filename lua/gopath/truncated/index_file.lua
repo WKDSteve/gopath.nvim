@@ -25,6 +25,11 @@ local fs_close = async.wrap(uv.fs_close, 2)
 local fs_rename = async.wrap(uv.fs_rename, 3)
 local fs_unlink = async.wrap(uv.fs_unlink, 2)
 
+---How often the rename is tried, and the pause between two tries (ms). Windows refuses to replace a file that somebody
+---has open: another editor reading the index, a virus scanner.
+local RENAME_TRIES, RENAME_PAUSE = 25, 20
+local BUSY = { EPERM = true, EACCES = true, EBUSY = true }
+
 ---@class Gopath.IndexFile.Data
 ---@field paths string[] Read while the write runs: hand over a list that is replaced, never changed
 ---@field last_built integer|nil
@@ -112,6 +117,13 @@ function M.write(path, data, cb)
       return false, "write failed: " .. tostring(write_err or close_err)
     end
     local rename_err = fs_rename(tmp, path)
+    for _ = 2, RENAME_TRIES do
+      if not rename_err or cancelled or not BUSY[tostring(rename_err):match("^%u+")] then break end
+      async.await(function(resume)
+        vim.defer_fn(resume, RENAME_PAUSE)
+      end)
+      if not cancelled then rename_err = fs_rename(tmp, path) end
+    end
     if rename_err then
       fs_unlink(tmp)
       return false, "rename failed: " .. tostring(rename_err)
