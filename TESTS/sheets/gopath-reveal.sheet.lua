@@ -1,17 +1,27 @@
 -- Bindings checklist: gM and gT. gM runs the real reveal of lib.nvim against stand-ins for the programs it starts
--- (`fakes`: PowerShell on Windows, a file manager on Linux, `open` on macOS), so the call itself is checked; that the
--- file manager really shows the file is the `manual` part. gT with the real filetree.nvim: gopath-filetree.sheet.lua.
+-- (`fakes`: PowerShell on Windows, a file manager on Linux, `open` on macOS), so the call itself is checked: the full
+-- path of exactly this file or folder (names with a blank, $, #, % and ' too), with the option that selects a file.
+-- That the file manager shows it is the `manual` part. gT with the real filetree.nvim: gopath-filetree.sheet.lua.
 return {
   id = "gopath.reveal",
   feature = "gopath.reveal",
   title = "gopath.nvim: gM and gT hand the resolved file over and open no buffer",
   task = "gopath.nvim/gm-gt-echt-pruefen",
   -- what lib.nvim's reveal_in_fm starts: powershell/pwsh (win_reveal.ps1), nautilus (the first manager that selects a
-  -- file on Linux), open -R (macOS), and under WSL powershell.exe/pwsh.exe through Windows interop (explorer.exe is its
+  -- file on Linux), xdg-open (a folder on Linux), open -R (macOS), and under WSL powershell.exe/pwsh.exe through Windows interop (explorer.exe is its
   -- fallback there). On Windows explorer.exe is only the fallback when PowerShell fails, and a stand-in answers 0.
-  fakes = { "powershell", "pwsh", "nautilus", "open", "powershell.exe", "pwsh.exe", "explorer.exe" },
+  fakes = {
+    "powershell",
+    "pwsh",
+    "nautilus",
+    "xdg-open",
+    "open",
+    "powershell.exe",
+    "pwsh.exe",
+    "explorer.exe",
+  },
   manual = {
-    "gM on a file opens the system file manager with that file selected; on a folder it shows the folder",
+    "The file manager of the system comes to the front, with the file of gM selected or the folder open",
   },
   steps = {
     {
@@ -19,38 +29,48 @@ return {
       _G.setup()
       _G.write("src/target.lua")
       _G.write("src/pic.png")
+      vim.env.SHEET = "expanded" -- set on purpose: a $ in a name is no variable
+      -- each name, and a neighbour it would turn into when it is cut or expanded
+      for _, name in ipairs({ "two words.md", "a$SHEET.md", "a#1.md", "100%20.md", "it's.md" }) do
+        _G.write("src/" .. name)
+        _G.write("dir " .. name .. "/x.txt")
+      end
+      for _, name in ipairs({ "two", "aexpanded.md", "a", "100", "it", "dir/x.txt" }) do
+        _G.write("src/" .. name)
+      end
       -- An image viewer: vim.ui.open must not be reached by gM.
       vim.ui.open = function(path)
         _G.LAUNCHED = path
         return nil, "not in a test"
       end
-      -- the calls of the stand-ins so far, from every program; each is read once
+      -- the calls of the stand-ins since the last look
       local fakes = require("testing.fake_programs")
       _G.seen = 0
       _G.revealed = function()
-        local all = {}
-        for _, name in ipairs({ "powershell", "pwsh", "nautilus", "open", "powershell.exe", "pwsh.exe", "explorer.exe" }) do
-          vim.list_extend(all, fakes.read(vim.env.TESTING_FAKES, name))
-        end
+        local all = fakes.read(vim.env.TESTING_FAKES)
         local new = vim.list_slice(all, _G.seen + 1)
         _G.seen = #all
         return new
       end
-      -- a call names the file as one of its arguments (backslashes on Windows; under WSL a Windows path)
-      _G.handed = function(tail)
-        if _G.REVEALED then
-          local path = _G.REVEALED
-          _G.REVEALED = nil
-          return vim.endswith(vim.fs.normalize(path), tail) and vim.bo.buftype == "nofile"
+      -- gT: the adapter got the file
+      _G.in_tree = function(tail)
+        local path = _G.REVEALED
+        _G.REVEALED = nil
+        return path ~= nil and vim.endswith(vim.fs.normalize(path), tail) and vim.bo.buftype == "nofile"
+      end
+      -- gM: one program was started, for exactly this path; `file` says that it has to select it
+      _G.handed = function(rel, file)
+        local new = _G.revealed()
+        if #new ~= 1 or vim.bo.buftype ~= "nofile" then return false end
+        local program, argv = new[1].program, new[1].argv
+        if program:find("^p[ow]") then
+          -- win_reveal.ps1: ... -File <script> -Path <path> [-Select]
+          local select = argv[#argv] == "-Select"
+          if select then argv[#argv] = nil end
+          return select == file and argv[#argv - 1] == "-Path" and _G.names(argv, rel)
         end
-        for _, call in ipairs(_G.revealed()) do
-          for _, arg in ipairs(call.argv) do
-            if vim.endswith(vim.fs.normalize((arg:gsub("\\", "/"))), tail) then
-              return vim.bo.buftype == "nofile"
-            end
-          end
-        end
-        return false
+        if vim.fn.has("mac") == 1 then return program == "open" and _G.names(argv, rel, file and { "-R" } or {}) end
+        return program == (file and "nautilus" or "xdg-open") and _G.names(argv, rel)
       end]],
     },
     {
@@ -60,13 +80,50 @@ return {
 
     { lua = [[_G.on("src/target.lua")]] },
     { keys = "gM", note = "gM: the file goes to the file manager, no buffer" },
-    { wait = [[_G.handed("src/target.lua")]] },
+    { wait = [[_G.handed("src/target.lua", true)]] },
     { keys = ":Gopath open explorer<CR>" },
-    { wait = [[_G.handed("src/target.lua")]] },
+    { wait = [[_G.handed("src/target.lua", true)]] },
 
     { lua = [[_G.on("src/pic.png")]] },
     { keys = "gM", note = "gM goes before the image heuristic: revealed, not launched" },
-    { wait = [[_G.handed("src/pic.png") and _G.LAUNCHED == nil]] },
+    { wait = [[_G.handed("src/pic.png", true) and _G.LAUNCHED == nil]] },
+
+    { lua = [[_G.on("./src/", 3)]] },
+    {
+      keys = "gM",
+      note = "gM on a folder: the file manager gets the folder itself, nothing is selected",
+    },
+    { wait = [[_G.handed("src", false)]] },
+    { lua = [[_G.on('see "src/two words.md" here', 11)]] },
+    { keys = "gM", note = "a name with a blank, in quotes" },
+    { wait = [[_G.handed("src/two words.md", true)]] },
+    { lua = [[_G.on('see "dir two words.md/" here', 11)]] },
+    { keys = "gM", note = "and a folder with a blank and that name" },
+    { wait = [[_G.handed("dir two words.md", false)]] },
+    { lua = [[_G.on('see "src/a$SHEET.md" here', 11)]] },
+    { keys = "gM", note = "a name with a $ that reads like a set variable" },
+    { wait = [[_G.handed("src/a$SHEET.md", true)]] },
+    { lua = [[_G.on('see "dir a$SHEET.md/" here', 11)]] },
+    { keys = "gM", note = "and a folder with a blank and that name" },
+    { wait = [[_G.handed("dir a$SHEET.md", false)]] },
+    { lua = [[_G.on('see "src/a#1.md" here', 11)]] },
+    { keys = "gM", note = "a name with a #" },
+    { wait = [[_G.handed("src/a#1.md", true)]] },
+    { lua = [[_G.on('see "dir a#1.md/" here', 11)]] },
+    { keys = "gM", note = "and a folder with a blank and that name" },
+    { wait = [[_G.handed("dir a#1.md", false)]] },
+    { lua = [[_G.on('see "src/100%20.md" here', 11)]] },
+    { keys = "gM", note = "a name with a %" },
+    { wait = [[_G.handed("src/100%20.md", true)]] },
+    { lua = [[_G.on('see "dir 100%20.md/" here', 11)]] },
+    { keys = "gM", note = "and a folder with a blank and that name" },
+    { wait = [[_G.handed("dir 100%20.md", false)]] },
+    { lua = [[_G.on("see \"src/it's.md\" here", 11)]] },
+    { keys = "gM", note = "a name with a '" },
+    { wait = [[_G.handed("src/it's.md", true)]] },
+    { lua = [[_G.on("see \"dir it's.md/\" here", 11)]] },
+    { keys = "gM", note = "and a folder with a blank and that name" },
+    { wait = [[_G.handed("dir it's.md", false)]] },
 
     { lua = [[_G.on("src/no-such-thing.txt")]] },
     { keys = "gM", note = "gM on a missing path warns and offers nothing" },
@@ -93,8 +150,8 @@ return {
       note = "a stand-in for filetree.nvim's adapter, which is not on the runtimepath",
     },
     { keys = "gT", note = "gT: the file goes to the tree, no buffer" },
-    { wait = [[_G.handed("src/target.lua")]] },
+    { wait = [[_G.in_tree("src/target.lua")]] },
     { keys = ":Gopath open filetree<CR>" },
-    { wait = [[_G.handed("src/target.lua")]] },
+    { wait = [[_G.in_tree("src/target.lua")]] },
   },
 }

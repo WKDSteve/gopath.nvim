@@ -3,7 +3,7 @@
 -- fetched from its remote after the offer. git is real throughout; the remote is a second repository beside the
 -- clone (a path, no network), so it has no web URL and the offer is just "fetch".
 -- The selector is a recording stand-in for vim.ui.select (the real config shows ui.kit's): the sheet answers it the
--- way a person picks an entry. The browser for the "web" choice is not reached here (gopath.external).
+-- way a person picks an entry. The "web" choice: gopath-commits-web.sheet.lua.
 return {
   id = "gopath.commits",
   feature = "gopath.commits",
@@ -87,8 +87,5 @@ return {
       note = "fetched from up, then shown like any other commit",
     },
     { expect = [[_G.noted("fetching")]], note = "it said it was fetching" },
-  },
-  manual = {
-    "gF on a hash of a repository with a GitHub remote: the offer has 'Open it on the web instead', which opens the commit page",
   },
 }
