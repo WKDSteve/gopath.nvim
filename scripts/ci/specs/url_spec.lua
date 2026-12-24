@@ -161,6 +161,29 @@ return function(H)
     )
   end)
 
+  H.check(
+    "extract strict: a `'` inside the URL belongs to it, a quote around it does not",
+    function()
+      local choice = "https://en.wikipedia.org/wiki/Hobson's_choice?a=1#b"
+      H.eq(
+        extract("see " .. choice .. " now", "https", "strict"),
+        choice,
+        "cut there: another page"
+      )
+      H.eq(extract("[a](" .. choice .. ")", "choice", "strict"), choice, "the cursor behind it")
+      H.eq(extract("'https://a.org/x','https://b.org/y'", "https", "strict"), "https://a.org/x")
+      H.eq(extract("'https://a.org/x','https://b.org/y'", "https://b", "strict"), "https://b.org/y")
+      H.eq(extract("href='https://a.org/x'>go</a>", "https", "strict"), "https://a.org/x")
+      H.eq(extract("https://a.org/x's page", "https", "strict"), "https://a.org/x", "a genitive")
+      H.eq(extract("https://a.org's page", "https", "strict"), "https://a.org", "no path yet")
+      H.eq(
+        extract("\"https://a.org/x\",'github.com/y'", "github", "loose"),
+        "github.com/y",
+        "the URL before it has ended"
+      )
+    end
+  )
+
   H.check("extract strict: nothing under the cursor, nothing returned", function()
     H.is_nil(extract("no urls here at all", "urls", "strict"))
     H.is_nil(extract("github.com/x is only loose", "github", "strict"), "loose form")
