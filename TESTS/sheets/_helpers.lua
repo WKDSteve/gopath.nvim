@@ -135,3 +135,53 @@ function _G.git(dir, args)
   end
   error(table.concat(failures, " | retry: "), 0)
 end
+
+---The system's openers as recorders, for a sheet with `fakes = { "xdg-open", "open", "explorer.exe", "rundll32.exe" }`.
+---Defines `_G.handed()`: the argument lists handed over since the last call. Windows starts its openers by their full
+---path, which a stand-in on the PATH does not catch: there lib.nvim's opener itself is replaced by a recording one.
+---Under WSL the folder is stripped, and a path arrives as a Windows path. Call it before `_G.setup()`.
+function _G.record_opener()
+  local names = { "xdg-open", "open", "explorer.exe", "rundll32.exe" }
+  local recorded, seen = {}, 0
+  local windows = vim.fn.has("win32") == 1
+  if windows then
+    package.loaded["lib.nvim.cross.open_default"] = function(target)
+      recorded[#recorded + 1] = { target }
+      return true
+    end
+  elseif require("lib.nvim.cross.platform.is_wsl")() then
+    local run = require("lib.nvim.cross.run")
+    local detached = run.run_detached
+    run.run_detached = function(argv, opts)
+      argv[1] = argv[1]:match("[^/]*$")
+      return detached(argv, opts)
+    end
+  end
+  function _G.handed()
+    local all = vim.deepcopy(recorded)
+    if not windows then
+      for _, call in ipairs(require("testing.fake_programs").read(vim.env.TESTING_FAKES)) do
+        if vim.tbl_contains(names, call.program) then all[#all + 1] = call.argv end
+      end
+    end
+    local new = vim.list_slice(all, seen + 1)
+    seen = #all
+    return new
+  end
+end
+
+---Whether `argv`, what a program was started with, names exactly the file `rel` of the temp directory: the whole path
+---as its last argument, on Linux and macOS with nothing before it but `flags`. Windows and WSL spell the path their own
+---way (backslashes, a drive or `\\wsl...`), so there the end of it is compared.
+---@param argv string[]
+---@param rel string
+---@param flags string[]|nil
+---@return boolean
+function _G.names(argv, rel, flags)
+  local last = argv[#argv] or ""
+  if vim.fn.has("win32") == 1 or require("lib.nvim.cross.platform.is_wsl")() then
+    return vim.endswith((last:gsub("\\", "/")), "/" .. rel)
+  end
+  local want = vim.list_extend(vim.deepcopy(flags or {}), { _G.DIR .. "/" .. rel })
+  return vim.deep_equal(argv, want)
+end

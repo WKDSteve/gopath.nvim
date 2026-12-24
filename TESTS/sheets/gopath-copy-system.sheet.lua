@@ -3,7 +3,8 @@
 -- (`fakes`): PowerShell's Set-Clipboard on Windows, pbcopy on macOS, wl-copy / xclip / xsel on Linux, clip.exe under
 -- WSL, so the real
 -- clipboard of the machine is left alone. gopath-info.sheet.lua checks gY with a recorded clipboard; this one the
--- way to the system tool. That the text really lands in the system clipboard is the `manual` part.
+-- way to the system tool; that the tool gets the whole text, and what gY says without any tool, is
+-- gopath-copy-none.sheet.lua. That the text lands in the system clipboard is the `manual` part.
 return {
   id = "gopath.copy-system",
   feature = "gopath.info",
@@ -63,6 +64,6 @@ return {
     },
   },
   manual = {
-    "On a machine without a clipboard provider (WSL without win32yank, a bare Linux): gY, then paste elsewhere: the text is there",
+    "With the real clipboard tool of a machine without a provider (WSL without win32yank: clip.exe): gY, then paste elsewhere",
   },
 }
