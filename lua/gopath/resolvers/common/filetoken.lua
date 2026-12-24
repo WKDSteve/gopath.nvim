@@ -245,6 +245,65 @@ function M.written()
   end, out)
 end
 
+---The folder under the cursor, for the file manager: every other target is a file, so `resolve` answers "not there"
+---for a folder. Looked up like a file: from the working folder, then from the buffer's folder.
+---@return GopathResult|nil
+---@return boolean whole  the name holds a blank or a sign at which the token ends: a file found by the token is another
+function M.folder()
+  local TOKEN = require("gopath.providers.token")
+  local names = {} ---@type { path: string, whole: boolean }[]
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  for _, pattern in ipairs(ENCLOSED) do
+    for from, text, to in line:gmatch(pattern) do
+      if col >= from and col < to then
+        local name = vim.trim((text:gsub("^%((.*)%)$", "%1")))
+        if name:find("[%s#%$%%']") then names[#names + 1] = { path = name, whole = true } end
+      end
+    end
+  end
+  for _, signs in ipairs({ "#$%%'", "$%%'", "" }) do
+    local token = TOKEN.extract_at_cursor(signs)
+    -- a bare word is a word: a folder is written with a separator
+    if token and token:find("[/\\]") then
+      token = token:gsub("^'(.*)'$", "%1")
+      names[#names + 1] = { path = token, whole = token:find("[#%$%%']") ~= nil }
+      names[#names + 1] = { path = (token:gsub("[%.,;:]+$", "")), whole = names[#names].whole }
+    end
+  end
+
+  for _, name in ipairs(names) do
+    local path = CROSS.to_forward(name.path)
+    -- no look at a share: a host that does not answer blocks the editor
+    if path ~= "" and not path:match("^//") and not path:find("://", 1, true) then
+      if path:match("^~/") then path = vim.fs.normalize(path, { expand_env = false }) end
+      local bases = { "" }
+      if not (path:match("^/") or CROSS.has_drive(path)) then
+        bases = {
+          CROSS.to_forward(vim.fn.getcwd()) .. "/",
+          CROSS.to_forward(vim.fn.expand("%:p:h")) .. "/",
+        }
+      end
+      for _, base in ipairs(bases) do
+        if U.is_dir(base .. path) then
+          return {
+            language = vim.bo.filetype or "text",
+            kind = "file",
+            path = vim.fs.normalize(base .. path, { expand_env = false }),
+            range = nil,
+            chain = nil,
+            source = "builtin",
+            confidence = 0.75,
+            exists = true,
+          },
+            name.whole
+        end
+      end
+    end
+  end
+  return nil, false
+end
+
 ---The answer for a name with a blank or a `$` that no file has: the file beside the buffer that would have it.
 ---@internal
 ---@param names GopathWrittenPath[]
