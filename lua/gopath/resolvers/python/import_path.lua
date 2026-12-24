@@ -5,7 +5,8 @@
 ---   • `import foo.bar`                → foo/bar.py or foo/bar/__init__.py
 ---   • `import foo.bar as b`           → foo/bar.py
 ---   • `from foo.bar import baz`       → foo/bar.py  (or foo/bar/baz.py if baz is a submodule)
----   • `from . import x` / `from .foo` → relative to the current package
+---   • `from . import x` / `from .foo` → relative to the current package; with the cursor on `x`,
+---                                 x.py (or x/__init__.py) when there is such a module
 ---   • `from ..pkg import y`           → parent-package relative
 ---
 --- Resolution is rooted at the project root (nearest pyproject.toml / setup.py /
@@ -37,17 +38,49 @@ end
 ---@internal
 ---@param dots string  Leading dots ("." or ".." …)
 ---@param tail string|nil  Dotted module after the dots (may be nil/empty)
+---@param name string|nil  Imported name under the cursor
 ---@return string|nil abs
-local function resolve_relative(dots, tail)
+local function resolve_relative(dots, tail, name)
   -- One dot = current package dir; each extra dot climbs one level.
   local dir = H.current_file_dir()
   for _ = 2, #dots do
     dir = vim.fn.fnamemodify(dir, ":h")
   end
 
-  if tail and tail ~= "" then return H.first_existing(dotted_to_candidates(dir, tail)) end
-  -- `from . import x` → the package __init__ itself
-  return H.first_existing({ PATH.join(dir, "__init__.py") })
+  local abs, package_dir
+  if tail and tail ~= "" then
+    abs = H.first_existing(dotted_to_candidates(dir, tail))
+    package_dir = PATH.join(dir, (tail:gsub("%.", "/")))
+  else
+    -- `from . import x` → the package __init__ itself
+    abs = H.first_existing({ PATH.join(dir, "__init__.py") })
+    package_dir = dir
+  end
+
+  -- A name imported from a package may be a module of it; one imported from a plain foo.py is not.
+  if name and (not abs or vim.fs.basename(abs) == "__init__.py") then
+    return H.first_existing(dotted_to_candidates(package_dir, name)) or abs
+  end
+  return abs
+end
+
+---The name in the list of `from … import a, b as c` that the cursor is on: `b` for each part of `b as c`.
+---Reads one line, so a name on a later line of a parenthesised list is not seen.
+---@internal
+---@param line string
+---@param col integer  1-based byte column
+---@return string|nil
+local function imported_name_at(line, col)
+  local _, pos = line:find("^%s*from%s+[%w_%.\128-\255]+%s+import%f[^%w_]")
+  if not pos then return nil end
+  local stop = (line:find("[#;]", pos + 1) or #line + 1) - 1
+  local at = col - pos -- the column within the list behind `import`
+  for from, entry, to in line:sub(pos + 1, stop):gmatch("()([^,%(%)]+)()") do
+    if at >= from + #entry:match("^%s*") and at < to - #entry:match("%s*$") then
+      return entry:match("^%s*([%w_\128-\255]+)")
+    end
+  end
+  return nil
 end
 
 ---Parse the current line for a Python import.
@@ -106,7 +139,7 @@ function M.resolve()
 
   local abs
   if rel_dots then
-    abs = resolve_relative(rel_dots, dotted)
+    abs = resolve_relative(rel_dots, dotted, imported_name_at(line, H.cursor_col()))
   elseif dotted then
     -- `elseif dotted` rather than `else`: the guard above already rules out
     -- "neither", so this is the same branch, said in a way that carries.
