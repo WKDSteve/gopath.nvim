@@ -32,6 +32,7 @@ local M = {}
 
 local create_entry = require("lib.nvim.fs.create_entry")
 local create_on_missing = require("lib.nvim.ui.kit.create_on_missing")
+local confirm = require("lib.nvim.ui.kit.confirm")
 
 -- lib.nvim is gopath's hard dependency (see bindings/keymaps.lua); its
 -- `fs.create_entry` backs the silent/no-dialog creation below, and
@@ -144,6 +145,42 @@ local function ask_input(question, on_submit)
   vim.ui.input({ prompt = question }, on_submit)
 end
 
+---The question of lib.nvim's `create_on_missing` for a path with a `$` in it. That dialog hands the path to
+---`vim.fs.normalize`, which puts the value of a variable in: `$HOME.md` was shown and created as `/home/me.md`.
+---Same buttons, same dialog; the path stays as it is.
+---@internal
+---@param path string
+---@param on_answer fun(action: "create"|"filetree"|"cancel", ancestor: string)
+local function ask_for_literal(path, on_answer)
+  local ancestor = vim.fs.dirname(path)
+  while not PATH.is_dir(ancestor) and vim.fs.dirname(ancestor) ~= ancestor do
+    ancestor = vim.fs.dirname(ancestor)
+  end
+  local choices = { create_on_missing.CREATE }
+  if FILETREE_UTIL.adapter() then choices[#choices + 1] = create_on_missing.FILETREE end
+  choices[#choices + 1] = create_on_missing.CANCEL
+  local question = CROSS.to_forward(vim.fn.fnamemodify(path, ":~:.")) .. " does not exist."
+  local parent = vim.fs.dirname(path)
+  if parent ~= ancestor then
+    local missing = parent:sub(#ancestor + (ancestor:sub(-1) == "/" and 1 or 2))
+    question = question .. "\nMissing directories are created too: " .. missing .. "/"
+  end
+  confirm.open({
+    question = question,
+    title = "gopath: file not found",
+    choices = choices,
+    default = 1,
+    on_answer = function(choice)
+      on_answer(
+        choice == create_on_missing.CREATE and "create"
+          or choice == create_on_missing.FILETREE and "filetree"
+          or "cancel",
+        ancestor
+      )
+    end,
+  })
+end
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 local CREATE_HERE = "Create file in this folder"
@@ -240,8 +277,8 @@ function M.offer(res, on_created, opts)
     return
   end
 
-  if cfg.confirm == false then
-    -- Silent mode: skip the dialog and create directly.
+  ---Create `res.path` without a further question.
+  local function create()
     local ok, err = touch(res.path)
     if not ok then
       LOG.error("Could not create file: " .. tostring(err))
@@ -250,6 +287,20 @@ function M.offer(res, on_created, opts)
     res.exists = true
     LOG.info("Created: " .. tostring(res.path))
     on_created(res)
+  end
+
+  -- Silent mode: skip the dialog and create directly.
+  if cfg.confirm == false then return create() end
+
+  if res.path:find("$", 1, true) then
+    ask_for_literal(res.path, function(action, ancestor)
+      if action == "create" then return create() end
+      if action == "filetree" then
+        open_in_filetree(ancestor)
+        return
+      end
+      LOG.warn("File not created: " .. tostring(res.path))
+    end)
     return
   end
 

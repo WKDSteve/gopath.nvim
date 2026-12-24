@@ -122,22 +122,43 @@ end
 local ENCLOSED =
   { '()"([^"]+)"()', "()'([^']+)'()", "()`([^`]+)`()", "()(%b())()", "()<([^<>]+)>()" }
 
+---Whether `path`, a text with a blank, is one name also when no such file exists, and not a word in front of a path
+---(`see docs/a.md`, `nvim docs/a.md`). `before` is what stands in front of it.
+---@internal
+---@param path string
+---@param before string
+---@return boolean
+local function is_one_name(path, before)
+  if before:find("%]%($") or before:find("%]%(<$") then return true end -- the target of a Markdown link
+  if before:sub(-1) == "(" then return false end
+  if path:find("%.%a%w*%s") then return false end -- `a.md b.md`, two names
+  if path:match("^%S*"):find("/", 1, true) then return true end -- `docs/my notes.md`
+  if path:find("/", 1, true) then
+    -- `my docs/a.md` when there is such a folder
+    return U.is_dir(vim.fn.expand("%:p:h") .. "/" .. vim.fs.dirname(path))
+  end
+  return before:sub(-1) ~= "`" -- code is more often `nvim a.md`
+end
+
 ---The file names under the cursor that the token cuts, whole:
 ---  * with a blank, `"docs/my notes.md"`, `[text](docs/my notes.md)`: only what encloses the name says where it begins.
 ---    An extension at its end is asked for.
 ---  * with a `$`, `$types.ts`, `src/$gen/x.lua`. The token leaves it out, since `$lib/x.ts` is often an alias for
 ---    `lib/x.ts`: the name with the `$` comes first, the token after it.
 ---@internal
----@return GopathWrittenPath[]
+---@return GopathWrittenPath[] names  `whole` marks one that a new file may be called
 local function literal_names()
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
   local out = {}
   ---@param loc { path: string, line: integer|nil, col: integer|nil }
-  local function add(loc)
+  ---@param before string|nil  what stands in front of a name with a blank
+  local function add(loc, before)
     if loc.path:find("://", 1, true) then return end
+    local path = CROSS.to_forward(loc.path)
     out[#out + 1] = {
-      path = CROSS.to_forward(loc.path),
+      path = path,
+      whole = not before or is_one_name(path, before),
       line = loc.line,
       col = loc.col,
       literal = true,
@@ -148,7 +169,7 @@ local function literal_names()
     for from, text, to in line:gmatch(pattern) do
       if col >= from and col < to then
         local loc = LOC.parse_location(vim.trim((text:gsub("^%((.*)%)$", "%1"))))
-        if loc.path:find("%s") and loc.path:find("%.%w+$") then add(loc) end
+        if loc.path:find("%s") and loc.path:find("%.%w+$") then add(loc, line:sub(1, from)) end
       end
     end
   end
@@ -200,14 +221,44 @@ function M.written()
   end, out)
 end
 
+---The answer for a name with a blank or a `$` that no file has: the file beside the buffer that would have it.
+---@internal
+---@param names GopathWrittenPath[]
+---@return GopathResult|nil  nil when none of `names` is surely one name
+local function missing_literal(names)
+  for _, name in ipairs(names) do
+    if name.whole then
+      local abs = name.path
+      if not (abs:match("^[/~]") or CROSS.has_drive(abs)) then
+        abs = CROSS.to_forward(vim.fn.expand("%:p:h")) .. "/" .. abs
+      end
+      abs = vim.fs.normalize(abs, { expand_env = false })
+      local exists = U.exists(abs)
+      return {
+        language = vim.bo.filetype or "text",
+        kind = "file",
+        path = abs,
+        range = LOC.create_range(name.line, name.col),
+        chain = nil,
+        source = "builtin",
+        confidence = exists and 0.75 or 0.3,
+        exists = exists,
+        written = not exists and M.written() or nil,
+      }
+    end
+  end
+  return nil
+end
+
 ---@return GopathResult|nil
 function M.resolve()
-  local parsed = name_with_hash() or find_literal(literal_names())
+  local literals = literal_names()
+  local parsed = name_with_hash() or find_literal(literals)
   if not parsed then
     local raw = P.expand_cfile()
     parsed = raw and parse_token(raw)
   end
-  if not parsed then return nil end
+  if not parsed then return missing_literal(literals) end
 
   local token = parsed.path
 
@@ -292,6 +343,8 @@ function M.resolve()
   abs = CROSS.to_forward(abs)
 
   local exists = U.exists(abs)
+  local missing = not exists and missing_literal(literals)
+  if missing then return missing end
 
   return {
     language = vim.bo.filetype or "text",

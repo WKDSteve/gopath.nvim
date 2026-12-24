@@ -164,6 +164,41 @@ return function(H)
     end)
   end)
 
+  H.check("offer: a dollar in the name is a letter, asked and silent", function()
+    vim.env.GOPATH_SPEC = "other"
+    for _, confirm in ipairs({ true, false }) do
+      H.config_sandbox(function(c)
+        local dir = H.tmpdir()
+        local path = dir .. "/new dir/$GOPATH_SPEC my.md"
+        c.setup({ create_on_missing = { enable = true, confirm = confirm } })
+        local got, asked
+        H.capture_notify(function()
+          with_dialog("Cancel", function()
+            if confirm then create.offer({ path = path, exists = false }, error) end
+          end)
+          H.is_nil(vim.uv.fs_stat(path), "not without a yes")
+          asked = with_dialog("Create", function()
+            create.offer({ path = path, exists = false }, function(r)
+              got = r
+            end)
+          end)
+        end)
+        H.eq(#asked, confirm and 1 or 0)
+        if confirm then
+          H.match(asked[1].question, "%$GOPATH_SPEC my%.md does not exist.*created too: new dir/")
+        end
+        H.eq((got or {}).path, path, "handed back")
+        local names = {}
+        for name in vim.fs.dir(dir, { depth = 3 }) do
+          names[#names + 1] = (name:gsub("\\", "/"))
+        end
+        table.sort(names)
+        H.same(names, { "new dir", "new dir/$GOPATH_SPEC my.md" }, "this file and no other")
+      end)
+    end
+    vim.env.GOPATH_SPEC = nil
+  end)
+
   H.check("offer: a failing Create is reported and on_created stays unreached", function()
     H.config_sandbox(function(c)
       local dir = H.tmpdir()

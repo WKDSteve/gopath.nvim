@@ -37,6 +37,7 @@
 ---@field line     integer|nil
 ---@field col      integer|nil
 ---@field literal? boolean  The name holds a blank or a `$`; it is looked up whole
+---@field whole?   boolean  Of a literal name: surely one name, so a new file may be called that
 
 ---@class Resolver
 --- Interface every language-specific resolver module must satisfy.
