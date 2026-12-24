@@ -114,20 +114,35 @@ function M.goto_at_cursor(kind)
 
   local TS = require("gopath.resolvers.common.tailsearch")
 
-  -- Derive a search tail (+ line/col) from the speculative result or <cfile>.
-  local tail, line, col
-  if res and res.path and res.path ~= "" then
-    tail = TS.sanitize(res.path)
-    line = res.range and res.range.line
-    col = res.range and res.range.col
-  else
-    local cfile = vim.fn.expand("<cfile>")
-    if type(cfile) == "string" and cfile ~= "" then
-      tail, line, col = TS.sanitize(cfile)
+  -- What to search for: the path as the text has it. `res.path` stands below the buffer's folder already, where the
+  -- file is not; it is the source only for a result without the text (an absolute path, <cfile>).
+  local tails = {} ---@type GopathWrittenPath[]
+  local written = res and res.written
+  if not res or res.source == "builtin-fallback" then
+    written = require("gopath.resolvers.common.filetoken").written()
+  end
+  for _, name in ipairs(written or {}) do
+    local tail = TS.written_tail(name.path)
+    if tail ~= "" then
+      tails[#tails + 1] = { path = tail, line = name.line, col = name.col, literal = name.literal }
     end
   end
+  if #tails == 0 then
+    local tail, line, col
+    if res and res.path and res.path ~= "" then
+      tail = TS.sanitize(res.path)
+      line = res.range and res.range.line
+      col = res.range and res.range.col
+    else
+      local cfile = vim.fn.expand("<cfile>")
+      if type(cfile) == "string" and cfile ~= "" then
+        tail, line, col = TS.sanitize(cfile)
+      end
+    end
+    if tail and tail ~= "" then tails[1] = { path = tail, line = line, col = col } end
+  end
 
-  if not tail or tail == "" then
+  if #tails == 0 then
     if res then return finish_open(res, kind) end
     LOG.warn("no match: " .. (err or "unknown"))
     return
@@ -138,13 +153,7 @@ function M.goto_at_cursor(kind)
   local seq = search_seq
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
 
-  TS.resolve_async(tail, {
-    roots = ts_cfg.roots,
-    limit = ts_cfg.limit or 100,
-    max_components = ts_cfg.max_components or 6,
-    line = line,
-    col = col,
-  }, function(found)
+  local function answer(found)
     vim.schedule(function()
       if seq ~= search_seq then return end
       if vim.api.nvim_get_current_win() ~= win or vim.api.nvim_get_current_buf() ~= buf then
@@ -155,12 +164,32 @@ function M.goto_at_cursor(kind)
       -- Live search missed → fall back to whatever the sync pass produced
       -- (drives the alternate / nearest-folder fallbacks on the original path).
       if res then return finish_open(res, kind) end
-      LOG.warn("no match for '" .. tail .. "'")
+      LOG.warn("no match for '" .. tails[#tails].path .. "'")
     end)
-  end, function()
-    -- on_live_start: only fires when the slow filesystem walk actually begins.
-    LOG.info("Dateisuche läuft…")
-  end)
+  end
+
+  local announced = false
+  ---Search for the `i`-th tail, and for the next one when it is not found.
+  ---@param i integer
+  local function search(i)
+    local tail = tails[i]
+    TS.resolve_async(tail.path, {
+      roots = ts_cfg.roots,
+      limit = ts_cfg.limit or 100,
+      max_components = ts_cfg.max_components or 6,
+      line = tail.line,
+      col = tail.col,
+      literal = tail.literal,
+    }, function(found)
+      if not found and tails[i + 1] and seq == search_seq then return search(i + 1) end
+      answer(found)
+    end, function()
+      -- on_live_start: only fires when the slow filesystem walk actually begins.
+      if not announced then LOG.info("Dateisuche läuft…") end
+      announced = true
+    end)
+  end
+  search(1)
 end
 
 ---Open the commit hash under the cursor, asking where (web, float, split, vsplit, tab, current).

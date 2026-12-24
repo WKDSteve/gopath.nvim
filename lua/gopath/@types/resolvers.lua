@@ -28,8 +28,15 @@
 --- 0.3 = low-confidence guess (non-existing path). Used to break ties when multiple
 --- resolvers succeed; the result with the highest confidence wins.
 ---@field exists     boolean      True when the file at `path` was confirmed to exist on disk
+---@field written?   GopathWrittenPath[] For a file that was not found: the path as the text has it, what a search looks for
 ---@field task?      { id: string, kind: "task"|"done", title: string, root: string }  Set by the task-id resolver
 ---@field alternatives? GopathResult[] Every target when one token resolved to several (the task-id resolver); `gopath.commands` asks
+
+---@class GopathWrittenPath
+---@field path     string
+---@field line     integer|nil
+---@field col      integer|nil
+---@field literal? boolean  The name holds a blank; it is looked up whole
 
 ---@class Resolver
 --- Interface every language-specific resolver module must satisfy.
