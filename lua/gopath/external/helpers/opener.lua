@@ -76,7 +76,7 @@ local function minimal_fallback_open(path)
     -- with no cmd.exe re-tokenizing in between; `cmd.exe /c start` silently
     -- truncates a path containing an unescaped `&` (cmd.exe treats a bare
     -- `&` outside quotes as a command separator).
-    cmd = { "explorer.exe", path:gsub("/", "\\") }
+    cmd = { "explorer.exe", (path:gsub("/", "\\")) }
   else
     LOG.error("Unsupported operating system for external opener")
     return false
@@ -154,11 +154,35 @@ local function fallback_open_with_system(path)
   return minimal_fallback_open(path)
 end
 
+---Why `target` may not be opened, or nil: a `file:` link from the text of a document that names a program (the system
+---would run it) or a file on another computer. Without lib.nvim's check no `file:` link is opened.
+---@internal
+---@param target string
+---@return string|nil
+local function refused_link(target)
+  local ok, is_program = pcall(require, "lib.nvim.fs.open.is_program")
+  if ok then
+    local why = is_program.link(target)
+    return why and ("the link " .. why) or nil
+  end
+  if target:lower():match("^%s*file:") then
+    return "a file: link cannot be checked without lib.nvim.fs.open.is_program (update lib.nvim)"
+  end
+  return nil
+end
+
 ---Open a file or URL with the system's default application.
 ---@param path string File path or URL
 ---@return boolean success True if opener was invoked
 function M.open_with_system(path)
   if not path or path == "" then return false end
+
+  -- before open.nvim: what that refuses would go on to the next opener
+  local refused = refused_link(path)
+  if refused then
+    LOG.warn(("Not opened, %s: %s"):format(refused, path))
+    return false
+  end
 
   if open_nvim then
     -- open() reports a failed handler as `false, err` without throwing; nil means its picker took

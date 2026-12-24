@@ -299,36 +299,90 @@ return function(H)
       end, { unload = { "gopath.external.helpers.opener" } })
       H.fresh("gopath.external.helpers.opener")
     end)
+  end
 
-    H.check(
-      "BUG (Windows): the minimal opener appends gsub's replacement count as an argument",
-      function()
-        -- `cmd = { "explorer.exe", path:gsub("/", "\\") }` — an unparenthesised
-        -- gsub is a multi-value expression, and in the LAST slot of a table
-        -- constructor both of its return values land in the table. explorer.exe
-        -- is therefore invoked as `explorer.exe <path> <number-of-separators>`.
-        --
-        -- Windows-only (the mac/linux branches pass `path` through unchanged)
-        -- and fallback-only (it is reached only when neither open.nvim nor
-        -- lib.nvim is installed). The sibling revealer.lua writes the same gsub
-        -- inside a concatenation, which truncates it to one value, and is fine.
-        local argv
-        H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
+  H.check("opener (Windows): the minimal opener starts explorer.exe with the path alone", function()
+    local argv
+    H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
+      local opener = require("gopath.external.helpers.opener")
+      local real_has = vim.fn.has
+      H.with_field(vim.fn, "has", function(feature)
+        if feature == "win32" or feature == "win64" then return 1 end
+        if feature == "unix" or feature == "mac" or feature == "macunix" then return 0 end
+        return real_has(feature)
+      end, function()
+        H.with_field(vim, "system", function(cmd)
+          argv = cmd
+          return { pid = 1 }
+        end, function()
+          opener.open_with_system("C:/a/b/c.pdf")
+        end)
+      end)
+    end, { unload = { "gopath.external.helpers.opener" } })
+    H.fresh("gopath.external.helpers.opener")
+    H.same(argv, { "explorer.exe", [[C:\a\b\c.pdf]] })
+  end)
+
+  H.check(
+    "opener: a file: link to a program or another computer is reported, not opened",
+    function()
+      local opened = {}
+      local function record(target)
+        opened[#opened + 1] = target
+        return true
+      end
+      local with_open = {
+        open = function(_, arg)
+          return record(arg)
+        end,
+      }
+      for _, open_nvim in ipairs({ false, with_open }) do
+        H.with_modules({ open = open_nvim, ["lib.nvim.cross.open_default"] = record }, function()
           local opener = require("gopath.external.helpers.opener")
-          H.with_field(vim, "system", function(cmd)
-            argv = cmd
-            return { pid = 1 }
-          end, function()
-            opener.open_with_system("C:/a/b/c.pdf")
+          H.with_field(vim, "system", record, function()
+            for _, link in ipairs({
+              "file:///C:/dir/a.exe",
+              "FILE:///C:/dir/a%2Elnk",
+              "file://server/share/a.txt",
+            }) do
+              local notes = H.capture_notify(function()
+                H.eq(opener.open_with_system(link), false, link)
+              end)
+              H.match(H.notify_text(notes), "Not opened, the link names", link)
+            end
+            H.same(opened, {}, "nothing was started")
+            H.eq(opener.open_with_system("file:///C:/dir/a.html"), true, "a document is opened")
+            H.eq(opener.open_with_system("C:/dir/a.exe"), true, "a path is no link")
+            H.eq(#opened, 2)
+            opened = {}
           end)
         end, { unload = { "gopath.external.helpers.opener" } })
         H.fresh("gopath.external.helpers.opener")
-
-        H.eq(#argv, 3, "BUG: three arguments where two were meant")
-        H.eq(argv[3], 3, "BUG: the count of replaced separators, passed to explorer.exe")
       end
-    )
-  end
+    end
+  )
+
+  H.check("opener: without lib.nvim's check no file: link is opened", function()
+    local spawned = 0
+    H.with_modules({
+      open = false,
+      ["lib.nvim.cross.open_default"] = false,
+      ["lib.nvim.fs.open.is_program"] = false,
+    }, function()
+      local opener = require("gopath.external.helpers.opener")
+      H.with_field(vim, "system", function()
+        spawned = spawned + 1
+        return { pid = 1 }
+      end, function()
+        H.capture_notify(function()
+          H.eq(opener.open_with_system("file:///C:/dir/a.html"), false)
+          H.eq(opener.open_with_system("https://example.com"), true)
+        end)
+      end)
+    end, { unload = { "gopath.external.helpers.opener" } })
+    H.fresh("gopath.external.helpers.opener")
+    H.eq(spawned, 1, "only the web address")
+  end)
 
   H.check("opener: a vim.system that throws is reported, not propagated", function()
     H.with_modules({ open = false, ["lib.nvim.cross.open_default"] = false }, function()
