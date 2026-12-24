@@ -401,6 +401,9 @@ end
 ---@type GopathOptions
 local state = vim.deepcopy(defaults)
 
+-- LUA-98 exception: an unknown key is reported but deliberately kept (an extension point with its
+-- own spec). lib.lua.config.new drops unknown keys, so only its schema helper is used here.
+
 ---Merge `opts` on top of the built-in defaults.
 ---
 ---`state` is reset to a fresh copy of the defaults first, so every call
