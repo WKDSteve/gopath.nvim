@@ -208,21 +208,14 @@ Found while writing the above, each marked `BUG:` at the assertion that pins
 it. They are pinned rather than fixed: every one of them is a visible
 behaviour change, and none of them blocked the specs.
 
-1. **`external/helpers/opener.lua` passes a stray argument to `explorer.exe`.**
-   `cmd = { "explorer.exe", path:gsub("/", "\\") }` — an unparenthesised
-   `gsub` in the last slot of a table constructor contributes *both* return
-   values, so the replacement count lands in the argv. Windows-only, and only
-   on the minimal fallback path (neither open.nvim nor lib.nvim installed).
-   The sibling `revealer.lua` writes the same `gsub` inside a concatenation,
-   which truncates it to one value, and is fine.
-2. **`resolvers/common/extractor/helpers.lua`'s `expand_right` keeps the
+1. **`resolvers/common/extractor/helpers.lua`'s `expand_right` keeps the
    terminator.** `expand_left` returns `j + 1`, `expand_right` returns `j`, so
    the character that ended the path ends up inside it. `strip_wrappers`
    cleans up brackets but not a space, comma, semicolon or quote — so
    `see docs/a.md, then run` yields the candidate `docs/a.md,`. The trailing
    *space* case is easy to miss on Windows, where the Win32 API tolerates one;
    on Linux and macOS it does not resolve.
-3. **`resolvers/common/tailsearch.lua`'s `sanitize` strips a drive letter only
+2. **`resolvers/common/tailsearch.lua`'s `sanitize` strips a drive letter only
    from `<UPPER>:/`.** The strip is the first `gsub` in the chain, so it runs
    before backslashes are normalised, and `%u` excludes a lowercase drive.
    `C:\repos\x.lua` becomes the tail `C/repos/x.lua`, and the `:line:col`
@@ -230,25 +223,25 @@ behaviour change, and none of them blocked the specs.
    keeps its `E:` segment. It degrades rather than breaks (shorter suffixes
    are tried next), but the longest and most trusted candidate is the
    unmatchable one.
-4. **`resolvers/lua/require_path.lua`'s previous-line lookup is dead code.**
+3. **`resolvers/lua/require_path.lua`'s previous-line lookup is dead code.**
    It scans the line above for a `require(...)` continued across lines, then
    checks `cursor_in(s, e, 1e9)` — meant as "any column", but `cursor_in`
    requires `col <= span_e`, so it always fails.
-5. **`providers/token.lua` breaks the `path(line)` location format.** The
+4. **`providers/token.lua` breaks the `path(line)` location format.** The
    module docstring promises to preserve it and `filetoken.looks_like_path`
    accepts it, but the cleanup ends with `token:gsub("%)$", "")`. What is left
    (`src/a.lua(42`) parses as a *filename*, so the file stops resolving too,
    not just the line number.
-6. **`commands.lua`'s `check_under_cursor` help branch is unreachable.** It
+5. **`commands.lua`'s `check_under_cursor` help branch is unreachable.** It
    opens with `if not res or not res.path`, and a help result has no `path` —
    `common/help.lua` returns `{ language, kind, subject, subjects, source,
    confidence }`. `gC` on `vim.api` reports "no match to check: unknown"
    instead of "help target — nothing to check".
-7. **`util/path.lua`'s `invalidate_caches()` does not clear the
+6. **`util/path.lua`'s `invalidate_caches()` does not clear the
    plugin-directory list.** It clears `_rtpidx` and `_pidx_*` but not
    `_pdir_*`, which sit in the same block of module locals, so a plugin set
    that changed without the runtimepath moving stays invisible.
-8. **`resolvers/go/import_path.lua`'s `parse_import` is not anchored to an
+7. **`resolvers/go/import_path.lua`'s `parse_import` is not anchored to an
    actual `import` statement.** Every sibling language resolver in this file
    anchors its pattern to the language's own import syntax — Python's
    `^%s*from`/`^%s*import`, Rust's `^%s*use`, C#/Java's `^%s*using`/

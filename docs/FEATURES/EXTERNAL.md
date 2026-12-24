@@ -97,4 +97,8 @@ when the stage is merely unavailable:
 (if installed) → lib.nvim's cross-platform system opener → a minimal
 built-in per-OS opener (`open`/`xdg-open`/`explorer.exe`).
 
+A `file:` link that names a program, or a file on another computer, is reported
+and not opened by any of them (`lib.nvim.fs.open.is_program`; without that
+module no `file:` link is opened).
+
 - **Module:** `external/helpers/opener.lua`
