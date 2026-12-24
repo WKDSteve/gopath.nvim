@@ -45,7 +45,7 @@ return {
         check = "K1",
         level = "warn",
         file = "lua/gopath/init.lua",
-        reason = "the 4 autocmds are cache invalidation (BufDelete/BufWipeout) of the lua alias and binding indexes, created when those resolver modules load via gopath.commands; deferring them would change when stale entries are dropped",
+        reason = "cache invalidation (BufDelete/BufWipeout) of the lua alias and binding indexes, created when those resolver modules load via gopath.commands (deferring them would change when stale entries are dropped), and one VimLeavePre that ends a running save of the path index",
         expires = "2027-04-14",
       },
       {

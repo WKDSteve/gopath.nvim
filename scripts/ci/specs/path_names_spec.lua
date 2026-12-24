@@ -184,12 +184,13 @@ return function(H)
 
     local indexed
     -- the index of this throwaway tree is not written
-    local json = {
-      write = function()
-        return true
+    local index_file = {
+      write = function(_, _, cb)
+        cb(true, nil, 0)
+        return function() end
       end,
     }
-    H.with_modules({ ["lib.nvim.fs.json"] = json }, function()
+    H.with_modules({ ["gopath.truncated.index_file"] = index_file }, function()
       cache.setup({ roots = { root } })
       cache.build_async(function()
         indexed = #cache.search("conf/file.lua")

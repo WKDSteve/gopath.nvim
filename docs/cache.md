@@ -173,10 +173,19 @@ needs no external tools (`fd`/`rg` are used only by the synchronous
   the build time. Until it has been read, `needs_refresh` takes that mtime as
   the build time; no file means never built, and a file that was read and
   rejected (unparseable, other roots) means rebuild.
+- **Saving:** the file is written in pieces of 1,000 paths by libuv, so the
+  editor stays usable meanwhile (in one go it took 80 ms at 22,000 paths and
+  more than a second at 300,000). The pieces go to a temp file of their own
+  next to the cache file, which is renamed over it at the end: a reader, and
+  another editor with the same roots, sees one whole index or the other. An
+  index that changes during a save is saved after it. Quitting gives up a
+  running save: the file of before stays, with its age, and the next session
+  rebuilds once that is older than `max_cache_age`.
 - **Pruning:** every distinct root set owns a file, so every new working
   directory would leave one behind. After each successful write, the
   `gopath_fs_cache*.json` files next to the live one that nobody has rewritten
-  for **14 days** are deleted (asynchronously; files of any other name are never
+  for **14 days** are deleted, and so are temp files of that age that a killed
+  editor left (asynchronously; files of any other name are never
   touched, and nothing is deleted unless the live file really landed on disk).
   A root set that is used again after that simply rescans once.
 

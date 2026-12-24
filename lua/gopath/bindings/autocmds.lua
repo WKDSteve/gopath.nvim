@@ -1,13 +1,14 @@
 ---@module 'gopath.bindings.autocmds'
 ---@brief Autocommands wired from config.
 ---@description
---- Two autocmds, kept here (rather than inline next to the code they serve) so
+--- Three autocmds, kept here (rather than inline next to the code they serve) so
 --- `docs/BINDINGS.md` has one stable anchor file documenting every autocommand
 --- gopath registers:
 ---
 ---   1. Always on: drop the path-lookup directory caches after a write, since
 ---      a write can add a file those caches would otherwise not see.
----   2. Opt-in: rebuild the truncated-path filesystem cache after saving
+---   2. Always on: on quitting, give up a save of the path index that is still running, so no temp file stays.
+---   3. Opt-in: rebuild the truncated-path filesystem cache after saving
 ---      matching files, debounced to at most once per 5 minutes.
 
 local autocmd = require("lib.nvim.bindings.autocmd")
@@ -24,6 +25,13 @@ function M.setup(config)
     require("gopath.util.path").invalidate_caches()
   end, {
     group = autocmd.group("GopathPathCacheInvalidate", true),
+  })
+
+  autocmd.create("VimLeavePre", function()
+    local cache = package.loaded["gopath.truncated.cache"]
+    if cache then cache.abort_save() end
+  end, {
+    group = autocmd.group("GopathIndexSaveAbort", true),
   })
 
   local tcfg = config.truncated

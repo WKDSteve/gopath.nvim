@@ -13,13 +13,14 @@
 ---  2. Build async if cache is old/missing/rejected (background); the age is
 ---     the file's mtime until the index is loaded (`needs_refresh`)
 ---  3. Refresh periodically (configurable interval)
----  4. Save to disk after each build
+---  4. Save to disk after each build (`gopath.truncated.index_file`: in pieces, the editor stays usable)
 
 local M = {}
 
 local safe = require("gopath.util.safe_notify")
 local LOG = require("gopath.util.log")
 local PATH = require("gopath.util.path")
+local async = require("lib.nvim.async")
 local uv = vim.loop
 
 ---Deterministic, filesystem-safe short key for `s`. Not cryptographic --
@@ -186,9 +187,32 @@ local state = {
   saved = nil, -- { file, roots, paths, size } of the index last written to (or read from / confirmed on) disk
 }
 
+---Entries worked on before the editor gets the loop back, wherever a build walks its whole list (1-2 ms).
+local SLICE = 1000
+
+---Let the editor run, then go on. Only inside `async.run`. A timer and not `vim.schedule`: Neovim empties its queue
+---before it looks at the keyboard, so work that schedules its next piece there still runs in one go.
+---@return nil
+local function pause()
+  async.await(function(resume)
+    local timer = assert(uv.new_timer())
+    timer:start(1, 0, function()
+      timer:close()
+      resume()
+    end)
+  end)
+end
+
 ---Whether the "path cache is capped" warning was already shown this session.
 ---@type boolean
 local cap_warned = false
+
+---A path as `search` compares it.
+---@param path string
+---@return string
+local function normalized(path)
+  return (path:gsub("\\", "/"):lower())
+end
 
 ---Rebuild the `norm` mirror of `state.paths`.
 ---@internal
@@ -197,7 +221,7 @@ local function reindex()
   local norm = {}
   local paths = state.paths
   for i = 1, #paths do
-    norm[i] = paths[i]:gsub("\\", "/"):lower()
+    norm[i] = normalized(paths[i])
   end
   state.norm = norm
 end
@@ -347,6 +371,71 @@ local function is_excluded(name)
   return vim.tbl_contains(config.excluded_dirs, name)
 end
 
+---@class Gopath.ScanChunk
+---@field dir string
+---@field files string[]
+
+---The chunks of a scan sorted by directory: runs of `SLICE` sorted at once, then merged, with a pause after every
+---`SLICE` steps. Only inside `async.run`.
+---@param chunks Gopath.ScanChunk[]
+---@return Gopath.ScanChunk[]
+local function sort_chunks(chunks)
+  local n = #chunks
+  local from = {}
+  for first = 1, n, SLICE do
+    local run = {}
+    for i = first, math.min(first + SLICE - 1, n) do
+      run[#run + 1] = chunks[i]
+    end
+    table.sort(run, function(a, b)
+      return a.dir < b.dir
+    end)
+    for i = 1, #run do
+      from[first + i - 1] = run[i]
+    end
+    pause()
+  end
+
+  local width = SLICE
+  while width < n do
+    local to = {}
+    for first = 1, n, 2 * width do
+      local a, a_end = first, math.min(first + width - 1, n)
+      local b, b_end = first + width, math.min(first + 2 * width - 1, n)
+      for i = first, math.max(a_end, b_end) do
+        if b > b_end or (a <= a_end and not (from[b].dir < from[a].dir)) then
+          to[i], a = from[a], a + 1
+        else
+          to[i], b = from[b], b + 1
+        end
+        if i % SLICE == 0 then pause() end
+      end
+    end
+    from, width = to, 2 * width
+  end
+  return from
+end
+
+---The index of a scan: every path, the directories in sorted order, and the mirror `search` compares with
+---(`normalized`). Only inside `async.run`.
+---@param chunks Gopath.ScanChunk[]
+---@return string[] paths
+---@return string[] norm
+local function in_order(chunks)
+  chunks = sort_chunks(chunks)
+  local paths, norm, n = {}, {}, 0
+  for c = 1, #chunks do
+    local files = chunks[c].files
+    for i = 1, #files do
+      n = n + 1
+      paths[n] = files[i]
+      norm[n] = normalized(files[i])
+      if n % SLICE == 0 then pause() end
+    end
+  end
+  return paths, norm
+end
+
 ---Scan a set of roots with bounded concurrency (async, non-blocking).
 ---
 --- A work queue of `{ dir, depth }` items is processed by at most
@@ -364,7 +453,8 @@ end
 ---
 ---@internal
 ---@param roots string[] Root directories to scan
----@param on_done fun(paths: string[], capped: boolean) Called once with every discovered file path;
+---@param on_done fun(chunks: Gopath.ScanChunk[], capped: boolean) Called once with the files of every directory, in
+---  completion order (`in_order` brings them into the fixed one);
 ---  `capped` is true when the scan stopped at `config.max_paths` before it had seen everything
 local function scan_roots_bounded(roots, on_done)
   local queue = {} -- pending { dir=string, depth=integer } items
@@ -424,23 +514,6 @@ local function scan_roots_bounded(roots, on_done)
     end)
   end
 
-  ---Every collected path, the directories in sorted order (see above).
-  ---@return string[]
-  local function in_order()
-    table.sort(chunks, function(a, b)
-      return a.dir < b.dir
-    end)
-    local results, n = {}, 0
-    for c = 1, #chunks do
-      local files = chunks[c].files
-      for i = 1, #files do
-        n = n + 1
-        results[n] = files[i]
-      end
-    end
-    return results
-  end
-
   ---Fill available concurrency slots from the queue; finish when fully drained.
   ---@internal
   pump = function()
@@ -455,7 +528,7 @@ local function scan_roots_bounded(roots, on_done)
       scan_one(item)
     end
 
-    if active == 0 and qhead > #queue then on_done(in_order(), capped) end
+    if active == 0 and qhead > #queue then on_done(chunks, capped) end
   end
 
   -- Empty input → complete immediately on next tick.
@@ -499,11 +572,14 @@ function M.build_async(callback)
   end
 
   -- === Single bounded-concurrency scan across all roots ===
-  scan_roots_bounded(roots, function(paths, capped)
-    state.paths = paths
-    state.capped = capped
-    reindex()
-    M._finalize_build(callback, built_for)
+  scan_roots_bounded(roots, function(chunks, capped)
+    async.run(function()
+      return in_order(chunks)
+    end, function(paths, norm)
+      state.paths, state.norm = paths, norm
+      state.capped = capped
+      M._finalize_build(callback, built_for)
+    end, { tag = "gopath.truncated.cache" })
   end)
 end
 
@@ -516,10 +592,11 @@ end
 
 ---Finalize cache build (save to disk, update state)
 ---
----Reached from `scan_roots_bounded`'s completion callback, which runs inside a
----libuv `fs_scandir` callback — a fast event context where most Vimscript
----functions are forbidden (`vim.fn.mkdir` raises E5560). Everything below
----therefore runs on the main loop via `vim.schedule`.
+---Everything below runs on the main loop via `vim.schedule`, whatever context
+---the scan ended in: a libuv callback forbids most Vimscript functions
+---(`vim.fn.mkdir` raises E5560).
+---
+---`callback` is called once the index is on disk (or could not be written); lookups have it before.
 ---
 ---**A build for roots that are no longer the configured ones is discarded.**
 ---It scanned the roots it started with, and saving that under the new roots'
@@ -561,13 +638,17 @@ function M._finalize_build(callback, built_for)
     -- that was written: a build of nothing (every root gone) that also cannot
     -- write would otherwise leave the unusable file in place, and every later
     -- lookup would read it, reject it and ask for the same useless build again.
-    if M._save_to_disk() or #state.paths > 0 then state.rebuild_asked = false end
+    local found = #state.paths
+    if found > 0 then state.rebuild_asked = false end
 
     -- Build completion is reported by the caller (setup / :GopathCacheBuild);
     -- keep this as a dev-only trace to avoid duplicate notifications.
-    LOG.debug(string.format("Cache built: %d files indexed", #state.paths))
+    LOG.debug(string.format("Cache built: %d files indexed", found))
 
-    callback(true)
+    M._save_to_disk(function(written)
+      if written then state.rebuild_asked = false end
+      callback(true)
+    end)
   end)
 end
 
@@ -584,8 +665,10 @@ local PRUNE_AFTER_SECONDS = 14 * 24 * 3600
 ---
 ---Asynchronous (`uv.fs_scandir` with a callback) and free of Vimscript, since
 ---the callback runs in a libuv fast context. Only names of the exact shape this
----module writes (`gopath_fs_cache.json`, `gopath_fs_cache_<hex>.json`) are
----candidates, so `.tmp` leftovers and foreign files are never touched.
+---module writes (`gopath_fs_cache.json`, `gopath_fs_cache_<hex>.json`, and the
+---temp file of a save that a killed editor left behind,
+---`gopath_fs_cache_<hex>.<pid>-<n>-<time>.json.tmp`) are candidates, so foreign
+---files are never touched.
 ---@internal
 ---@return nil
 local function prune_stale_cache_files()
@@ -599,7 +682,13 @@ local function prune_stale_cache_files()
     while true do
       local name = uv.fs_scandir_next(handle)
       if not name then break end
-      if name ~= keep and name:match("^gopath_fs_cache_?%x*%.json$") then
+      if
+        name ~= keep
+        and (
+          name:match("^gopath_fs_cache_?%x*%.json$")
+          or name:match("^gopath_fs_cache_?%x*%.%d+%-%d+%-%d+%.json%.tmp$")
+        )
+      then
         local full = dir .. "/" .. name
         local st = uv.fs_stat(full)
         if st and st.type == "file" and now - st.mtime.sec > PRUNE_AFTER_SECONDS then
@@ -610,58 +699,139 @@ local function prune_stale_cache_files()
   end)
 end
 
----Whether `state.paths` is the index `state.saved` says is in `file` for `roots`, and that file's age was moved to
+---One index to be saved, as it was when the save was asked for. `paths` is the list itself, not a copy: a build and a
+---load put a new list into `state.paths`, neither changes the one that is there.
+---@class Gopath.IndexSave
+---@field file string
+---@field roots string `cache_key` of the configured roots and excluded folders
+---@field data Gopath.IndexFile.Data
+---@field callbacks (fun(written: boolean))[]
+
+---Whether the index of `save` is the one `state.saved` says is in its file, and that file's age was moved to
 ---now (the index is confirmed, not rewritten). The file must still have the size it had then: every editor with the
 ---same roots shares it, and one that wrote another list in between must not have its list confirmed as ours.
----@param file string
----@param roots string `cache_key` of the configured roots and excluded folders
+---@param save Gopath.IndexSave
 ---@return boolean
-local function unchanged_on_disk(file, roots)
+local function unchanged_on_disk(save)
   local saved = state.saved
-  if not (saved and saved.file == file and saved.roots == roots) then return false end
-  local a, b = state.paths, saved.paths
+  if not (saved and saved.file == save.file and saved.roots == save.roots) then return false end
+  local a, b = save.data.paths, saved.paths
   if #a ~= #b then return false end
   for i = 1, #a do
     if a[i] ~= b[i] then return false end
   end
-  local st = uv.fs_stat(file)
+  local st = uv.fs_stat(save.file)
   if not (st and st.type == "file" and st.size == saved.size) then return false end
   local now = os.time()
-  return uv.fs_utime(file, now, now) == true
+  return uv.fs_utime(save.file, now, now) == true
+end
+
+---The running write, if any: gives up when called.
+---@type fun()|nil
+local cancel_write = nil
+
+---Whether a save is running.
+---@type boolean
+local saving = false
+
+---Saves asked for while another one runs, at most one per file (the newest).
+---@type Gopath.IndexSave[]
+local queued = {}
+
+---@param save Gopath.IndexSave
+---@return nil
+local function start_save(save)
+  saving = true
+
+  ---@param written boolean
+  local function finish(written)
+    saving, cancel_write = false, nil
+    local following = table.remove(queued, 1)
+    if following then start_save(following) end
+    for _, callback in ipairs(save.callbacks) do
+      callback(written)
+    end
+  end
+
+  -- An index that is the one already on disk is not written again: only the age moves, as the mtime of the file
+  -- (`needs_refresh` and `load_from_disk` read it). Compared path by path with the list last written or read, not
+  -- by a digest: Lua strings are interned, so an unchanged list costs a pointer comparison per path (under 1 ms at
+  -- 300k), where a sha256 over the joined list cost 10 ms at 22k paths and 115 ms at 300k on every save.
+  if unchanged_on_disk(save) then
+    state.saved.paths = save.data.paths
+    return finish(true)
+  end
+
+  local done = false
+  local cancel = require("gopath.truncated.index_file").write(
+    save.file,
+    save.data,
+    function(ok, err, size)
+      done = true
+      if ok then
+        -- Only for the file in use: after a setup() with other roots, `saved` may already describe theirs.
+        if save.file == config.cache_file then
+          -- The size of what was written, not of what is there now: that may be another editor's list already.
+          state.saved =
+            { file = save.file, roots = save.roots, paths = save.data.paths, size = size }
+        end
+        prune_stale_cache_files()
+      else
+        LOG.error("Failed to write cache file: " .. tostring(err))
+      end
+      finish(ok == true)
+    end
+  )
+  if not done then cancel_write = cancel end
 end
 
 ---Save cache to disk for persistence across sessions
+---
+---Returns at once. The index is saved as it is now: a build that changes it meanwhile asks for a save of its own,
+---which starts when this one is done, and saves of the same file that wait are one save, of the newest index.
+---@param callback? fun(written: boolean) Called when the index is on disk, or could not be written
+---@return nil
 ---@private
----@return boolean written
-function M._save_to_disk()
-  -- An index that is the one already on disk is not written again (a rebuild of an unchanged tree used to cost a
-  -- full JSON encode and write, ~76 ms, in the editor thread): only the age moves, as the mtime of the file
-  -- (`needs_refresh` and `load_from_disk` read it). Compared path by path with the list last written or read, not
-  -- by a digest: Lua strings are interned, so an unchanged list costs a pointer comparison per path, where a
-  -- sha256 over the joined list cost 10 ms at 22k paths and 115 ms at 300k on every save.
-  local file = config.cache_file
-  local roots = cache_key(config.scan_roots or {}, config.excluded_paths)
-  if unchanged_on_disk(file, roots) then
-    state.saved.paths = state.paths
-    return true
-  end
-  local data = {
-    paths = state.paths,
-    last_built = state.last_built,
-    scan_roots = config.scan_roots,
-    excluded_paths = (#config.excluded_paths > 0) and config.excluded_paths or nil,
-    version = 1,
+function M._save_to_disk(callback)
+  local excluded = config.excluded_paths or {}
+  ---@type Gopath.IndexSave
+  local save = {
+    file = config.cache_file,
+    roots = cache_key(config.scan_roots or {}, excluded),
+    data = {
+      paths = state.paths,
+      last_built = state.last_built,
+      -- copied: `add_root` changes the list in place
+      scan_roots = vim.list_extend({}, config.scan_roots or {}),
+      excluded_paths = #excluded > 0 and vim.list_extend({}, excluded) or nil,
+      version = 1,
+    },
+    callbacks = { callback },
   }
+  if not saving then return start_save(save) end
 
-  local ok, err = require("lib.nvim.fs.json").write(config.cache_file, data)
-  if ok then
-    local st = uv.fs_stat(file)
-    state.saved = { file = file, roots = roots, paths = state.paths, size = st and st.size }
-    prune_stale_cache_files()
-  else
-    LOG.error("Failed to write cache file: " .. tostring(err))
+  for i, waiting in ipairs(queued) do
+    if waiting.file == save.file then
+      save.callbacks = vim.list_extend(waiting.callbacks, save.callbacks)
+      queued[i] = save
+      return
+    end
   end
-  return ok == true
+  queued[#queued + 1] = save
+end
+
+---Give up a save that is not done, for an editor that quits: nothing half-written stays behind, and quitting does not
+---wait for the disk.
+---
+---The index is not lost, it is late: the file of the save before stays, with its age. The next session rebuilds once
+---that is older than `max_cache_age`; until then a file only the newer index knew is a miss like any file created
+---since the last build, which the live search finds. A build that is still scanning at that moment is lost as well.
+---The callbacks of the saves given up are not called.
+---@return nil
+function M.abort_save()
+  queued = {}
+  if cancel_write then cancel_write() end
+  saving, cancel_write = false, nil
 end
 
 ---Load cache from disk

@@ -132,12 +132,13 @@ dispatcher itself.
 
 ## Autocommands
 
-Four autocommands. The first two are registered from `lua/gopath/bindings/autocmds.lua`, the last two by the Lua resolvers when they load:
+Five autocommands. The first three are registered from `lua/gopath/bindings/autocmds.lua`, the last two by the Lua resolvers when they load:
 
 | Event | Group | Enabled when | Action |
 | --- | --- | --- | --- |
 | `BufWritePost` | `GopathPathCacheInvalidate` | always | Drop the path-lookup directory caches (`path.invalidate_caches`) |
 | `BufWritePost` | `GopathCacheAutoRebuild` | `truncated.auto_rebuild_on_save = true` | Debounced (≤ once/5min) filesystem cache rebuild, matching `truncated.watch_patterns` (default `*.lua`, `*.vim`) |
+| `VimLeavePre` | `GopathIndexSaveAbort` | always | Give up a save of the path index that is still running and remove its temp file (`truncated.cache.abort_save`) |
 | `BufDelete`, `BufWipeout` | `GopathAliasIndexCleanup` | always | Drop the cached alias map of the deleted buffer (`resolvers.lua.alias_index`) |
 | `BufDelete`, `BufWipeout` | `GopathBindingIndexCleanup` | always | Drop the cached binding map of the deleted buffer (`resolvers.lua.binding_index`) |
 

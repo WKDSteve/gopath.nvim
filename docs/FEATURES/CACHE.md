@@ -56,11 +56,12 @@ an index the first lookup loads anyway. A file that first lookup rejects is not
 read again and starts one background rebuild.
 Whether the cache is stale is answered from the file's modification time
 until the index is in memory, so a fresh file still means no rescan at
-startup. After each successful write,
+startup. The file is written in pieces to a temp file and renamed at the end,
+so neither the editor nor a reader waits for it. After each successful write,
 sibling `gopath_fs_cache*.json` files that nobody has rewritten for 14 days are
 deleted, so abandoned working directories do not pile up.
 
-- **Module:** `truncated/cache.lua`
+- **Module:** `truncated/cache.lua`, `truncated/index_file.lua`
 
 ## Refresh lifecycle
 
