@@ -583,7 +583,11 @@ return function(H)
   end)
 
   H.check("revealer: without lib.nvim, and a refused job, failure is reported", function()
-    H.with_modules({ ["lib.nvim.cross.reveal_in_fm"] = false }, function()
+    H.with_modules({
+      ["lib.nvim.cross.reveal_in_fm"] = false,
+      -- on Windows this one would start the real Explorer
+      ["lib.nvim.cross.reveal_in_fm.explorer"] = false,
+    }, function()
       local revealer = require("gopath.external.helpers.revealer")
       local notes = H.capture_notify(function()
         with_jobstart(-1, function()
