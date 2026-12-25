@@ -101,6 +101,7 @@ function M.try_open(path)
     return false
   end
 
+  local back = require("gopath.open.place").here()
   kit.select({
     items = CHOICES,
     title = "Open PDF: " .. vim.fn.fnamemodify(path, ":t"),
@@ -108,7 +109,8 @@ function M.try_open(path)
       return item.label
     end,
     on_select = function(item)
-      dispatch(item.mode, path)
+      -- only "buffer" takes a window that is there; the others bring their own
+      if item.mode ~= "buffer" or back("edit", path) then dispatch(item.mode, path) end
     end,
     -- Cancelling means "never mind" — opening it anyway would defeat the point.
     on_cancel = function() end,

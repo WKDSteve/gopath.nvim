@@ -285,10 +285,11 @@ end
 ---Ask where to open the commit of `res`, then open it.
 ---@param res GopathResult  kind "commit"
 function M.ask(res)
+  local back = require("gopath.open.place").here()
   select(M.TARGETS, "gopath: open commit " .. tostring(res and res.path or "?"), function(t)
     return LABELS[t]
   end, function(choice)
-    if choice then M.open(res, choice) end
+    if choice and back(choice, tostring(res and res.path or "?")) then M.open(res, choice) end
   end)
 end
 

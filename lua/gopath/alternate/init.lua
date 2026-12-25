@@ -52,6 +52,7 @@ end
 ---@return nil
 local function present(matches, original_path, opts, on_done)
   local frecency = require("gopath.alternate.frecency")
+  local back = require("gopath.open.place").for_result()
 
   require("gopath.alternate.ui").present_selection(frecency.rerank(matches), original_path, {
     on_choice = function(match)
@@ -74,7 +75,8 @@ local function present(matches, original_path, opts, on_done)
       -- and that is the signal worth learning.
       frecency.record(match.path)
 
-      require("gopath.open").open(result_for(match.path, opts.range), opts.mode or "edit")
+      local res = result_for(match.path, opts.range)
+      if back(res, opts.mode) then require("gopath.open").open(res, opts.mode or "edit") end
       on_done(true)
     end,
   })

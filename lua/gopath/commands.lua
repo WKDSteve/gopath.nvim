@@ -6,6 +6,7 @@ local RESOLVE = require("gopath.resolve")
 local CONFIG = require("gopath.config")
 local OPEN = require("gopath.open")
 local HELP = require("gopath.open.help")
+local PLACE = require("gopath.open.place")
 local LOG = require("gopath.util.log")
 
 ---These functions run on a key or a command: the path is looked up on another computer too.
@@ -46,8 +47,9 @@ function M.open_result(res, kind)
       vim.tbl_extend("force", res, { exists = st ~= nil and st.type == "file", unchecked = false })
   end
   if res and res.alternatives and #res.alternatives > 1 then
+    local back = PLACE.for_result()
     require("gopath.resolvers.common.task_id").pick(res, function(choice)
-      if choice then open_for_kind(choice, kind) end
+      if choice and back(choice, kind) then open_for_kind(choice, kind) end
     end)
     return
   end
@@ -71,12 +73,15 @@ local function finish_open(res, kind)
     -- through once it has actually reported back — otherwise the create-offer
     -- below opens on top of a picker that is still on screen.
     local alternate = require("gopath.alternate")
+    local back = PLACE.for_result()
     alternate.try_resolve(res.path, {
       similarity_threshold = cfg.alternate.similarity_threshold or 75,
       mode = kind or "edit",
       range = res.range,
     }, function(handled)
       if handled then return end
+      -- a list was dismissed: the offer to create the file is about this window, too
+      if not back(res, kind) then return end
       open_for_kind(res, kind or "edit")
     end)
     return
@@ -157,8 +162,9 @@ local function goto_result(res, err, kind, seq)
   -- A task id that names several tasks (open and finished, or in two vaults):
   -- ask, and open the one picked. A dismissed picker opens nothing.
   if res and res.alternatives and #res.alternatives > 1 then
+    local back = PLACE.for_result()
     require("gopath.resolvers.common.task_id").pick(res, function(choice)
-      if choice then finish_open(choice, kind) end
+      if choice and back(choice, kind) then finish_open(choice, kind) end
     end)
     return
   end
@@ -314,8 +320,9 @@ function M.check_under_cursor()
     end
 
     local CREATE = require("gopath.create")
+    local back = PLACE.for_result()
     CREATE.offer(res, function(created_res)
-      OPEN.open(created_res, "edit")
+      if back(created_res, "edit") then OPEN.open(created_res, "edit") end
     end, { force = true })
   end)
 end
@@ -480,6 +487,7 @@ function M.probe_selection(opts)
   local seq = search_seq
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
   local still_here = mark_place()
+  local back = PLACE.for_result()
 
   TS.probe(raw, {
     roots = opts.roots or ts_cfg.roots,
@@ -509,7 +517,7 @@ function M.probe_selection(opts)
       LOG.warn("probe: no match found for '" .. raw .. "'")
       return
     end
-    open_for_kind(res, open_mode)
+    if back(res, open_mode) then open_for_kind(res, open_mode) end
   end)
 end
 
