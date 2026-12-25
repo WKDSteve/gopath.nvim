@@ -98,8 +98,7 @@
 ---@field cache_refresh_interval number Refresh every 10 minutes
 ---@field rtp_index_ttl_ms number How long the runtimepath name index stays valid, in ms (default 30000)
 ---@field max_cache_age number Consider cache stale after 1 hour
----@field live_search_fallback boolean Use fd/rg/find if cache misses
----@field similarity_threshold number For multiple match selection
+---@field live_search_fallback boolean Default: true. Walk the roots when the index has no answer
 ---@field cache_roots table|nil
 ---@field index_home boolean Default: false. Index the home folder (or a folder above it) as a default root
 ---@field extra_roots string[]|nil Folders indexed on top of the roots

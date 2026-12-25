@@ -182,8 +182,7 @@ require("gopath").setup({
     -- if you install plugins while Neovim is running.
     rtp_index_ttl_ms = 30000,
     max_cache_age          = 3600,  -- seconds before cache is considered stale
-    live_search_fallback   = true,  -- accepted, but not read at present
-    similarity_threshold   = 75,    -- accepted, but not read at present
+    live_search_fallback   = true,  -- on a cache miss, walk the roots for the file; false: only the cache answers
     cache_roots            = nil,   -- nil = auto-detect (cwd, stdpaths, git root)
     -- Auto-detect leaves the home folder (and a drive, C:\Users) out: a session started there indexed the whole
     -- profile. true takes it as a root again.

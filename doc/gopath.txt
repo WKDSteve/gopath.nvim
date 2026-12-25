@@ -436,6 +436,10 @@ truncated = {
 }
     "..." and "..." prefixed truncated path resolution.
 
+    When the cache has no answer, the roots are walked for the file.
+    `live_search_fallback = false` turns that walk off: only the cache
+    answers.
+
     `cache_roots = nil` auto-detects the roots: the working directory, the
     config, data and cache folders and the git root.  A candidate that is the
     home folder or a folder above it (a drive, `C:\Users`) is left out unless

@@ -127,8 +127,8 @@ return {
     -- if you install plugins while Neovim is running.
     rtp_index_ttl_ms = 30000,
     max_cache_age = 3600,
+    -- When the index has no answer, walk the roots for the file. Off: only the index answers.
     live_search_fallback = true,
-    similarity_threshold = 75,
     cache_roots = nil,
     -- Whether a session started in the home folder (or a drive, `C:\Users`) indexes it as a default root. Off:
     -- the profile filled the cache up to `max_paths` (300,000 paths, a 28 MB file rewritten on every refresh).

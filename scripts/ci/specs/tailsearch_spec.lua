@@ -644,4 +644,57 @@ return function(H)
       H.eq(got.path, "/live/c.lua")
     end)
   end)
+
+  -- ── truncated.live_search_fallback ─────────────────────────────────────────
+
+  ---Ask `resolve_async` and `probe` for a file the index does not have, with the option at `setting`.
+  ---@param setting boolean|nil  nil: left at its default
+  ---@return { walks: integer, announced: integer, async: string|nil, probed: string|nil }
+  local function miss_with(setting)
+    local seen = { walks = 0, announced = 0 }
+    H.config_sandbox(function(config)
+      config.setup({ truncated = { live_search_fallback = setting } })
+      H.with_modules({
+        ["gopath.truncated.cache"] = fake_cache({}),
+        ["gopath.truncated.finder"] = {
+          find_async = function(_, _, on_done)
+            seen.walks = seen.walks + 1
+            on_done({ "/live/c.lua" })
+          end,
+        },
+      }, function()
+        local called = 0
+        TS.resolve_async("c.lua", { roots = { "/r" } }, function(r)
+          called = called + 1
+          seen.async = r and r.path
+        end, function()
+          seen.announced = seen.announced + 1
+        end)
+        H.wait(function()
+          return called > 0
+        end)
+        H.eq(called, 1, "resolve_async calls back once")
+        local got, _, calls = probe("c.lua", { roots = { "/r" } })
+        H.eq(calls, 1, "probe calls back once")
+        seen.probed = got and got.path
+      end)
+    end)
+    return seen
+  end
+
+  H.check("live_search_fallback default: an index miss walks the roots", function()
+    local seen = miss_with(nil)
+    H.eq(seen.walks, 2)
+    H.eq(seen.announced, 1)
+    H.eq(seen.async, "/live/c.lua")
+    H.eq(seen.probed, "/live/c.lua")
+  end)
+
+  H.check("live_search_fallback = false: an index miss walks nothing", function()
+    local seen = miss_with(false)
+    H.eq(seen.walks, 0)
+    H.eq(seen.announced, 0, "no 'search running' message")
+    H.is_nil(seen.async)
+    H.is_nil(seen.probed)
+  end)
 end
