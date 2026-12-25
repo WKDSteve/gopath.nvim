@@ -15,14 +15,16 @@ require("gopath").setup({
   order = { "lsp", "treesitter", "builtin" },
   lsp_timeout_ms = 200,
 
-  -- Language-specific resolvers
+  -- Language-specific resolvers. Enabled by default: lua, python, javascript,
+  -- javascriptreact, typescript, typescriptreact, rust, go, c, cpp, cs, zig, java
   languages = {
     lua = { enable = true },
   },
 
   -- Whole-line path extraction (Phase 3.5)
   linepath = {
-    enable = true,
+    enable  = true,
+    cascade = true,  -- also run it inside the resolve pipeline
   },
 
   -- Suffix-based filesystem search
@@ -226,6 +228,10 @@ require("gopath").setup({
 
   -- Label the probe keymap via which-key.nvim, if installed (no-op otherwise)
   which_key = true,
+
+  -- One-time popup about the CLI tools the plugin wants (lib.nvim.deps);
+  -- false switches it off for this plugin
+  deps_popup = true,
 
   -- Which hosts may drive this plugin: `ui_menu = false` keeps ui.nvim's
   -- right-click menu (ui.menu) from composing the "Paths" entry.
