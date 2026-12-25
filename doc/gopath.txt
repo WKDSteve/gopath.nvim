@@ -43,9 +43,7 @@ Key capabilities:
 2. REQUIREMENTS                                         *gopath-requirements*
 
   - Neovim >= 0.11
-  - Optional: fd / fdfind  (fast file search)
-  - Optional: rg (ripgrep) (fallback search)
-  - Optional: git           (git-root detection)
+  - Optional: git           (commit hashes: git show view and web page)
   - Optional: Tree-sitter parsers for your filetypes (gopath uses the
     built-in vim.treesitter; nvim-treesitter is only one way to install them)
 
@@ -105,8 +103,7 @@ Multiple keys for one action: >lua
 Unified command with tab-completion at every level:        *:Gopath*
 
   :Gopath {subcommand} [args]
-      Resolve the file path under the cursor and act on it, as the
-      subcommand says.
+      Run one of the subcommands below.
 
   :Gopath open [edit|split|vsplit|tab|explorer|filetree]
       Resolve and open target with the given mode.
@@ -116,7 +113,8 @@ Unified command with tab-completion at every level:        *:Gopath*
       Default mode: edit (current window).
 
   :Gopath copy
-      Copy resolved path:line:col to the system clipboard.
+      Copy resolved path:line:col to the system clipboard (a URL or a
+      commit hash is copied as it is).
 
   :Gopath debug
       Print full resolution chain to :messages.
@@ -149,6 +147,9 @@ Unified command with tab-completion at every level:        *:Gopath*
 
   :Gopath cache add-root {dir}
       Add a directory to the cache search roots and rebuild.
+
+      The cache subcommands and their aliases exist only with
+      truncated.enable = true.
 
 Individual alias commands (backward compatibility):
 
@@ -199,11 +200,12 @@ gopath.nvim tries each phase in order and returns the first success.
       Scans vim.api.nvim_get_current_line() using three heuristics:
         a) Stacktrace patterns: path:line:col and path:line via gmatch
         b) Extension-driven: find known extensions, expand around them
-           (150+ extensions in common_extensions.lua)
+           (those of common_extensions.lua and of the external opener)
         c) Absolute paths: /unix/path, C:\win\path, \\unc\path
-      For each candidate: absolute check -> cwd-relative -> tailsearch.
-      Runs only when Phase 3 returned nil or a low-confidence non-existent
-      result, so it never overshadows a good filetoken hit.
+      For each candidate: absolute check -> cwd-relative -> relative to
+      the buffer's folder -> path index (no filesystem walk here).
+      Runs only when Phase 3 found no existing file with good confidence,
+      so it never overshadows a good filetoken hit.
 
   Phase 4 - Language-specific resolvers
       Lua: require_path, alias_index, binding_index, chain, identifier_locator,
@@ -271,8 +273,11 @@ gopath.nvim tries each phase in order and returns the first success.
       alternate fallback / create-on-missing dialog can handle it; then
       raw <cfile>.
 
-  After pipeline - Alternate + Create-on-missing
-      If the resolved file does not exist:
+  After pipeline - Live search, Alternate, Create-on-missing
+      If the pipeline found no existing file, the open keymaps and
+      commands first search for it without blocking the editor (path
+      index, then a filesystem walk, see |gopath-config-tailsearch|).
+      If that finds nothing either:
         1. Fuzzy alternate: Levenshtein similarity (with a prefix bonus for
            truncated/abbreviated names) in the same directory.  Each
            candidate shown lists its size and modification recency.  The
@@ -297,12 +302,18 @@ Input (in priority order):
   3. <cword> under cursor
 
 Resolution:
+  - A URL or a $VAR/... reference is resolved directly, without a search
   - Strips :line:col, ellipsis ("..."), quotes
-  - Generates suffix candidates (last 1-6 path components, longest-first)
-  - Searches via vim.fs.find with a path_ends_with predicate
-  - Roots: bufdir -> cwd -> git root -> stdpath config / data / cache
+  - Asks the path index first, with suffix candidates of the path (the
+    last 1-6 components, longest first: tailsearch.max_components)
+  - If the index has no hit that is still on disk, walks the roots in the
+    background (libuv, no external tool) for files whose path ends with
+    the whole tail; truncated.live_search_fallback = false turns the
+    walk off
+  - Roots of the walk: bufdir -> cwd -> git root -> stdpath config /
+    data / cache, or tailsearch.roots when set
   - Single hit: opens directly
-  - Multiple hits: vim.ui.select if ask_on_ambiguous = true, else shortest
+  - Multiple hits: a picker if ask_on_ambiguous = true, else shortest
 
 Keymaps:
   <leader>pp  (normal)   probe path under cursor, open in vsplit
@@ -324,7 +335,9 @@ All keys are optional.  Unset keys keep their defaults.
 
                                                          *gopath-config-mode*
 mode = "hybrid"
-    Resolution mode: "hybrid" | "lsp" | "treesitter" | "builtin"
+    Resolution mode: "hybrid" | "lsp" | "treesitter" | "builtin".
+    The import resolvers of the languages other than Lua run in the
+    "builtin" pass only, so "lsp" and "treesitter" leave them out.
 
 order = { "lsp", "treesitter", "builtin" }
     Provider order for hybrid mode.
@@ -334,10 +347,13 @@ lsp_timeout_ms = 200
 
                                                      *gopath-config-linepath*
 linepath = {
-  enable = true,
+  enable  = true,
+  cascade = true,
 }
     Whole-line path extraction (Phase 3.5).
-    Disable if you do not want the full line scanned.
+    Disable if you do not want the full line scanned. cascade = false
+    keeps it out of the cursor pipeline only; require("gopath")
+    .resolve_line() still uses it.
 
                                                    *gopath-config-tailsearch*
 tailsearch = {
@@ -348,7 +364,15 @@ tailsearch = {
   limit            = 100,
 }
     Suffix-based filesystem search.
-    roots: explicit string[] overrides the auto-detected set.
+    roots: explicit string[] overrides the auto-detected set of the
+    filesystem walk (the path index has its own, truncated.cache_roots).
+    Auto-detected: the probe walks bufdir, cwd, git root and the config,
+    data and cache folders; the open keymaps walk cwd and those three.
+    limit caps the number of hits.
+    ask_on_ambiguous applies to the probe: the open keymaps take the
+    shortest hit without asking.
+    enable = false stops the search of the open keymaps; the probe
+    command still searches.
 
                                                     *gopath-config-alternate*
 alternate = {
@@ -379,6 +403,8 @@ alternate = {
 external = {
   enable     = true,
   extensions = nil,
+  pdf        = { picker = true, default = "system" },
+  images     = { picker = true, default = "system", optout = false },
 }
     External opener for images, PDFs, media and mail files (.msg, .eml,
     .oft: opened in the mail client, never as a binary buffer).
@@ -386,6 +412,9 @@ external = {
     "heic") that EXTEND the built-in list — it is not replaced.
     enable = false disables the external opener entirely; matching files
     are then opened as normal buffers instead.
+    pdf and images only matter with pdfport.nvim / images.nvim installed:
+    picker = false opens with `default` without asking; images.optout =
+    true never offers images.nvim.
 
                                                           *gopath-config-url*
 url = {
@@ -432,9 +461,16 @@ truncated = {
   max_depth              = 6,
   max_paths              = 300000,
   excluded_dirs          = { ".git", "node_modules", ... },
+  rtp_index_ttl_ms       = 30000,
   auto_rebuild_on_save   = false,
+  watch_patterns         = nil,   -- nil = { "*.lua", "*.vim" }
 }
-    "..." and "..." prefixed truncated path resolution.
+    Truncated path resolution ("..." or the ellipsis sign in front) and
+    the path index behind it. use_cache = true refreshes the index in
+    the background every cache_refresh_interval seconds; max_cache_age
+    is the age in seconds after which setup() rebuilds it.
+    rtp_index_ttl_ms: see |gopath-path-cache|. watch_patterns: the files
+    whose writing rebuilds the index with auto_rebuild_on_save.
 
     When the cache has no answer, the roots are walked for the file.
     `live_search_fallback = false` turns that walk off: only the cache
@@ -474,7 +510,8 @@ commands = {
   to_repos_dir = true,
   to_nvim_dir  = true,
 }
-    Set a key to false to disable that alias command.
+    Set a key to false to disable that alias command (:GopathProbe and
+    the :GopathCache* aliases have no key).
     Set commands = false to disable ALL user commands.
 
                                                         *gopath-config-other*
@@ -506,6 +543,16 @@ Lua (full support):
   - Variable chains: local x = require("mod"); x.func() -> mod.lua @ func
   - Table key lookup: config.get() -> definition of get in config module
 
+Import statements (|gopath-config-mode|: "builtin" pass):
+  - Python: import / from ... import -> module file
+  - JavaScript, TypeScript (and React): import / require specifiers
+  - Rust: mod and use crate:: / self:: / super::
+  - Go: import paths -> a .go file of the package
+  - C, C++: #include
+  - C#: using (heuristic search for the file)
+  - Zig: @import("...") of a relative file
+  - Java: import
+
 All filetypes (universal):
   - File paths with :line:col, (line), +line
   - Env var paths ($VAR, ${VAR})
@@ -526,8 +573,11 @@ Verifies:
   - Tree-sitter: a parser for the filetype of the buffer you ran
     :checkhealth gopath from (asked of the built-in vim.treesitter;
     nvim-treesitter is not required)
-  - Configuration: linepath, tailsearch, alternate, keymaps
-  - Truncated cache: finder module, file count, staleness
+  - Optional plugins: open.nvim, tasks.nvim, ui.nvim, filetree.nvim,
+    pdfport.nvim, images.nvim, which-key (and lib.nvim, required)
+  - Configuration: setup() issues, linepath, tailsearch, alternate,
+    external, create_on_missing, keymaps
+  - Truncated cache: finder module, file count, last build
   - Language resolvers enabled/disabled
 
 ==============================================================================
@@ -546,16 +596,15 @@ gP does nothing, but :Gopath debug / :checkhealth gopath work: ~
 
 Path not found: ~
   <leader>pp -- probe uses suffix search across more roots
-  :Gopath cache add-root <dir> -- extend search roots
-  Ensure fd or rg is installed
+  :Gopath cache add-root <dir> -- extend the roots of the path index
 
 Truncated path ("...") not resolving: ~
   :Gopath cache info -- check cache status
   :Gopath cache build -- rebuild the index
-  :checkhealth gopath -- verify fd/rg is available
+  :checkhealth gopath -- check the configuration and the cache
 
 Multiple matches / wrong file: ~
-  tailsearch.ask_on_ambiguous = true shows vim.ui.select
+  <leader>pp -- the probe asks (tailsearch.ask_on_ambiguous = true)
   Set tailsearch.roots explicitly to narrow the scope
 
 ==============================================================================
