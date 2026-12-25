@@ -8,18 +8,24 @@ local SHARE = require("gopath.util.share")
 
 local M = {}
 
+---Neovim resolves the folder of a buffer's name, and `path` may lead there through a link. It is only resolved for a
+---loaded buffer whose file has the same name, and not on another computer.
 ---@param path string
 ---@return integer|nil bufnr  the loaded buffer of exactly this file
 local function loaded(path)
+  path = path:gsub("\\", "/")
+  local tail = path:match("[^/]*$")
+  local namesakes = {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if
-      vim.api.nvim_buf_is_loaded(buf)
-      and vim.bo[buf].buftype == ""
-      and vim.api.nvim_buf_get_name(buf):gsub("\\", "/") == path:gsub("\\", "/")
-    then
-      return buf
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
+      local name = vim.api.nvim_buf_get_name(buf):gsub("\\", "/")
+      if name == path then return buf end
+      if tail ~= "" and name:match("[^/]*$") == tail then namesakes[name] = buf end
     end
   end
+  if next(namesakes) == nil or SHARE.is(path) then return nil end
+  local real = vim.uv.fs_realpath(path:sub(1, #path - #tail))
+  return real and namesakes[real:gsub("\\", "/"):gsub("/$", "") .. "/" .. tail]
 end
 
 ---@param path string
