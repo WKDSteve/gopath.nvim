@@ -276,11 +276,12 @@ return function(H)
     with_file(function(file, dir)
       H.write(file, { '{"paths":["/r/old.lua"],"scan_roots":[],"version":1}' })
       local rename, tries, written = uv.fs_rename, 0, nil
+      local free_at = uv.hrtime() + 1.2e9 -- a second and a bit: a virus scanner takes its time
       -- in the module the function is wrapped when it loads
       package.loaded["gopath.truncated.index_file"] = nil
       H.with_field(uv, "fs_rename", function(from, to, cb)
         tries = tries + 1
-        if tries < 3 then
+        if uv.hrtime() < free_at then
           vim.schedule(function()
             cb("EPERM: operation not permitted: " .. from)
           end)
@@ -301,7 +302,7 @@ return function(H)
       end)
       package.loaded["gopath.truncated.index_file"] = nil
       H.eq(written, true)
-      H.eq(tries, 3)
+      H.truthy(tries > 2 and tries < 20, "tried again, less and less often: " .. tries)
       H.same(read(file).paths, { "/r/new.lua" })
       H.same(names(dir), { vim.fs.basename(file) })
     end)
