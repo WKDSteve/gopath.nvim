@@ -137,8 +137,9 @@ function M.open(res, mode)
 
   if res.exists == false then
     local CREATE = require("gopath.create")
+    local back = require("gopath.open.place").for_result()
     CREATE.offer(res, function(created_res)
-      M.open(created_res, mode)
+      if back(created_res, mode) then M.open(created_res, mode) end
     end)
     return
   end
