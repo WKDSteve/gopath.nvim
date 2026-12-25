@@ -17,7 +17,7 @@ Diagnostics and fixes for common gopath.nvim issues.
 
 Checks:
 - Neovim version compatibility
-- External tools: `fd`/`fdfind`, `rg`, `git`
+- External tools: `git`
 - Active LSP clients
 - Tree-sitter: whether a parser is available for the filetype of the buffer
   you ran `:checkhealth gopath` from (asked of Neovim's built-in
@@ -55,7 +55,7 @@ false` in the plugin spec is required**, not optional — see
 ### Truncated path (`...`) not resolving
 - Check cache: `:Gopath cache info`
 - Rebuild: `:Gopath cache build`
-- Ensure `fd` or `rg` is installed (`:checkhealth gopath`)
+- Check that `truncated.live_search_fallback` is not `false`
 
 ### Multiple matches / wrong file opened
 - `tailsearch.ask_on_ambiguous = true` (default) shows `vim.ui.select`

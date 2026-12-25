@@ -1,7 +1,7 @@
 -- scripts/ci/specs/path_names_spec.lua
 -- File names and folder layouts that are ordinary on Linux: non-ASCII letters, names that hold a variable or a
 -- pattern character, two names that differ in case only, linked files and folders (dotfiles). The scans walk real
--- directories; the search tool is asserted by its argv.
+-- directories.
 
 ---@param H table
 return function(H)
@@ -166,37 +166,6 @@ return function(H)
     end)
     vim.cmd.cd(vim.fn.fnameescape(cwd))
     if not ok then error(err, 0) end
-  end)
-
-  H.check("the search tool gets the name as text", function()
-    local argvs = {}
-    local system, executable = vim.system, vim.fn.executable
-    local tools = { fdfind = 1 }
-    vim.fn.executable = function(name)
-      return tools[name] or 0
-    end
-    vim.system = function(cmd)
-      argvs[#argvs + 1] = cmd
-      return {
-        wait = function()
-          return { code = 2, signal = 0, stdout = "/r/a/[x]+.md\n" }
-        end,
-      }
-    end
-    local ok, err = pcall(function()
-      H.same(finder.find("a/[x]+.md", { roots = { "/r" } }), { "/r/a/[x]+.md" })
-      tools = { rg = 1 }
-      -- rg ends with 2 when one folder was unreadable and lists the rest
-      H.same(finder.find("a/[x]+.md", { roots = { "/r" } }), { "/r/a/[x]+.md" })
-    end)
-    vim.system, vim.fn.executable = system, executable
-    if not ok then error(err, 0) end
-    H.contains(argvs[1], "--fixed-strings")
-    H.eq(argvs[1][#argvs[1] - 2], "--", "a name with a leading dash is no option")
-    H.contains(argvs[2], "--glob=**/\\[x\\]+.md")
-    -- both read what git ignores and follow links: not into these
-    H.contains(argvs[1], "--exclude=node_modules")
-    H.contains(argvs[2], "--glob=!node_modules")
   end)
 
   H.check("two names that differ in case only: the spelling asked for wins", function()

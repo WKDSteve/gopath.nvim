@@ -36,8 +36,7 @@ require("gopath").setup({ mode = "hybrid" })
   from outside, through `pcall`. Changing its signature or its return shape
   breaks them silently — see
   [`FEATURES/INTEGRATIONS.md`](FEATURES/INTEGRATIONS.md).
-- External tools (`fd`, `fdfind`, `rg`) are optional and detected; the walk
-  fallback must stay correct, only slower.
+- The file search walks with libuv; it needs no external search tool.
 - Commands are registered through `lib.nvim.bindings.usercmd.composer`.
 - Descriptive commit messages.
 

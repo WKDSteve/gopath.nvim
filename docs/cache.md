@@ -150,8 +150,7 @@ The traversal is a **bounded-concurrency work queue** over libuv's async
 
 The live fallback finder uses the **same** bounded libuv walk
 (`finder.find_async`), with early-exit once enough matches are found, so it
-needs no external tools (`fd`/`rg` are used only by the synchronous
-`finder.find`).
+needs no external tools.
 
 ---
 

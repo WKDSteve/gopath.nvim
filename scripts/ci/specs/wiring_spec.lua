@@ -625,6 +625,32 @@ return function(H)
     H.match(joined, "lib%.nvim detected", "lib.nvim is on the runtimepath in this run")
   end)
 
+  H.check("health.check: every mapping of the defaults is listed with its lhs", function()
+    local infos = {}
+    local function no_op() end
+    local recorder = {
+      start = no_op,
+      ok = no_op,
+      warn = no_op,
+      error = no_op,
+      info = function(m)
+        infos[#infos + 1] = tostring(m)
+      end,
+    }
+    H.config_sandbox(function(c)
+      c.setup({})
+      H.unload({ "gopath.health" }) -- it binds vim.health.* at load time
+      H.with_field(vim, "health", recorder, function()
+        require("gopath.health").check()
+      end)
+      H.fresh("gopath.health")
+    end)
+    local joined = table.concat(infos, "\n")
+    for name in pairs(require("gopath.config.DEFAULTS").mappings) do
+      H.match(joined, "\n  " .. name .. " +=", name .. " is listed")
+    end
+  end)
+
   H.check("health.check: never touches the deprecated vim.lsp.get_active_clients", function()
     local called = false
     local function no_op() end

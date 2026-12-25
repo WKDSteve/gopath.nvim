@@ -1,24 +1,12 @@
 ---@module 'gopath.truncated.finder'
 ---@brief Live filesystem search for truncated path tails.
 --- Called by `gopath.resolvers.common.tailsearch` when the in-memory cache misses.
---- Tries fd/fdfind first, falls back to rg.
+--- Walks the roots with libuv; needs no external tool.
 
-local LOG = require("gopath.util.log")
 local PATH = require("gopath.util.path")
 
 local M = {}
 local uv = vim.uv or vim.loop
-
----Detect which external search tool is available on `$PATH`.
----@internal
----@return string|nil  "fd" | "fdfind" | "rg" | nil
-local function detect_tool()
-  for _, bin in ipairs({ "fd", "fdfind" }) do
-    if vim.fn.executable(bin) == 1 then return bin end
-  end
-  if vim.fn.executable("rg") == 1 then return "rg" end
-  return nil
-end
 
 ---Whether `abs` ends with `tail` on a segment boundary.
 ---@internal
@@ -79,58 +67,6 @@ local function walk_settings()
   return excluded, max_depth
 end
 
----Search one root directory for files whose basename matches the tail's filename.
----All results are filtered by path_ends_with. The tools follow links and read what git ignores, so the folders of
----`truncated.excluded_dirs` (`.git`, `node_modules`, ...) are left out, as in the async walk.
----@internal
----@param tail string  e.g. "neo-tree/ui/renderer.lua"
----@param root string  directory to search
----@param tool string  "fd" | "fdfind" | "rg"
----@return string[]
-local function search_root(tail, root, tool)
-  local basename = tail:match("([^/]+)$") or tail
-  local excluded = vim.tbl_keys((walk_settings()))
-  table.sort(excluded)
-  ---@param name string
-  ---@return string
-  local function literal(name)
-    return (name:gsub("[%*%?%[%]{}!\\]", "\\%0"))
-  end
-
-  local cmd
-  if tool == "fd" or tool == "fdfind" then
-    -- the name is text, not a pattern (`a+b.md`), and may start with a dash
-    cmd = { tool, "--type", "f", "--hidden", "--follow", "--no-ignore-vcs", "--fixed-strings" }
-    for _, name in ipairs(excluded) do
-      cmd[#cmd + 1] = "--exclude=" .. literal(name)
-    end
-    vim.list_extend(cmd, { "--", basename, root })
-  else
-    cmd = { "rg", "--files", "--hidden", "--follow", "--no-ignore-vcs" }
-    cmd[#cmd + 1] = "--glob=**/" .. literal(basename)
-    -- behind the name: the last glob that matches wins. Without a slash: a root may itself lie below `build`.
-    for _, name in ipairs(excluded) do
-      cmd[#cmd + 1] = "--glob=!" .. literal(name)
-    end
-    vim.list_extend(cmd, { "--", root })
-  end
-
-  local ok, proc = pcall(vim.system, cmd, { text = true })
-  if not ok or not proc then return {} end
-  local res = proc:wait()
-  -- the exit code is not the answer: rg reports 2 for one unreadable folder and still lists the rest
-  if not res or not res.stdout or res.stdout == "" then return {} end
-
-  local out = {}
-  for line in res.stdout:gmatch("[^\r\n]+") do
-    if line ~= "" then
-      local norm = vim.fs.normalize(line, { expand_env = false })
-      if path_ends_with(norm, tail) then out[#out + 1] = norm end
-    end
-  end
-  return out
-end
-
 ---Default roots when none are supplied: cwd + nvim config/data/cache.
 ---@internal
 ---@return string[]
@@ -145,43 +81,9 @@ local function default_roots()
   return roots
 end
 
----Find files whose absolute path ends with `tail`.
----@param tail string  cleaned tail (no :line:col, normalized slashes)
----@param opts table|nil  { roots?: string[], limit?: integer }
----@return string[]  absolute paths, sorted by root priority
-function M.find(tail, opts)
-  if not tail or tail == "" then return {} end
-  opts = opts or {}
-
-  local roots = opts.roots
-  if not roots or #roots == 0 then roots = default_roots() end
-
-  local tool = detect_tool()
-  if not tool then
-    LOG.warn("truncated.finder: no external search tool (install fd or rg)")
-    return {}
-  end
-
-  local limit = opts.limit or 100
-  local seen = {}
-  local results = {}
-
-  for _, root in ipairs(roots) do
-    for _, p in ipairs(search_root(tail, root, tool)) do
-      if not seen[p] then
-        seen[p] = true
-        results[#results + 1] = p
-        if #results >= limit then return results end
-      end
-    end
-  end
-
-  return results
-end
-
 -- ── Async live search (non-blocking) ─────────────────────────────────────────
 
----Non-blocking variant of `find`. Walks `roots` with bounded concurrency via
+---Walks `roots` with bounded concurrency via
 ---libuv `fs_scandir` (no external tool required) and collects files whose path
 ---ends with `tail`. Stops early once `limit` matches are found. A linked file counts as a file; a linked folder is
 ---walked when it leads out of the roots (dotfiles), once, and never when it holds a root or the home folder.
