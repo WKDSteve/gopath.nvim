@@ -13,8 +13,8 @@ appears. CI only checks that they are still valid, side-effect-free Lua.
 **`scripts/ci/` holds the automated suites.** They are plain Lua run by
 [testing.nvim](https://github.com/WKDSteve/testing.nvim) (`bash scripts/test.sh`,
 configured by `.testing.lua`) with their own assertion helpers — there is no
-plenary/busted dependency, and no spec here starts a subprocess or touches the
-network.
+plenary/busted dependency, and no spec here touches the network. `commit_spec.lua`
+runs real `git`, on throwaway repositories.
 
 **`TESTS/sheets/*.sheet.lua` are test sheets** (testing.nvim's
 [docs/SHEETS.md](https://github.com/WKDSteve/testing.nvim/blob/main/docs/SHEETS.md)): every keymap and
@@ -96,13 +96,17 @@ and restores everything afterwards.
 
 ## No subprocesses, no network
 
-gopath reaches for an external process in exactly two places. Each is cut at a
+gopath itself starts an external process in exactly two places. Each is cut at a
 seam, and what is asserted is the **argv that would have been spawned**:
 
 | Where | Spawns | Seam | Spec |
 | --- | --- | --- | --- |
 | `external/helpers/opener.lua` | `explorer.exe` / `open` / `xdg-open` via `vim.system` | `vim.system`, plus `open` (open.nvim) and `lib.nvim.cross.open_default` in `package.loaded` | `external_spec.lua` |
 | `external/helpers/revealer.lua` | the same three via `vim.fn.jobstart` | `vim.fn.jobstart`, plus `lib.nvim.cross.reveal_in_fm` | `external_spec.lua` |
+
+`open/commit.lua` also runs `git`, through `lib.nvim.git`. `commit_spec.lua` lets
+it run for real on a temporary repository; `commit_late_spec.lua` replaces
+`lib.nvim.git` to answer late.
 
 Two more things are substituted rather than exercised for real:
 
