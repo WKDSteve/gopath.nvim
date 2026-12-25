@@ -47,4 +47,29 @@ return function(H)
 
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
+
+  -- Windows leaves the link in the name of the buffer. So does Neovim elsewhere when the link was not there yet as the
+  -- buffer got its name: no name is made up here.
+  H.check("the unsaved text of a file that was opened through a link is read", function()
+    local root = vim.fs.normalize(assert(vim.uv.fs_realpath(H.tmpdir())), { expand_env = false })
+    local real, link = root .. "/real", root .. "/link"
+    H.write(real .. "/a.lua", { "on disk" })
+    H.write(root .. "/other/a.lua", { "another a" })
+    local buf = vim.fn.bufadd(link .. "/a.lua")
+    local linked, why = vim.uv.fs_symlink(real, link, { dir = true, junction = true })
+    if not linked then
+      print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+      vim.api.nvim_buf_delete(buf, { force = true })
+      return
+    end
+    vim.fn.bufload(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved" })
+    local lines = require("gopath.util.file_lines")
+    for _, path in ipairs({ real .. "/a.lua", link .. "/a.lua" }) do
+      H.same(lines.read(path), { "unsaved" }, path)
+      H.eq(lines.stamp(path):match("^%a+"), "buf", path)
+    end
+    H.same(lines.read(root .. "/other/a.lua"), { "another a" }, "a file of the same name")
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
 end
