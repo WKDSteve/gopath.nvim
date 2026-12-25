@@ -73,8 +73,10 @@ require("gopath").setup({
 })
 ```
 
-`languages.<filetype>.resolvers` restricts the built-in ones by name in the
-`treesitter` and `builtin` pipelines (see
+`languages.<filetype>.resolvers` restricts the built-in ones by name, in every
+provider pass (LSP, Treesitter, builtin); its order changes nothing. Without
+`symbol_locator` the LSP pass does not ask the language server, and `chain` or
+`binding_index` alone resolve nothing: they feed `symbol_locator` (see
 [lua-symbols.md](../lua-symbols.md#configuration)).
 
 ---
