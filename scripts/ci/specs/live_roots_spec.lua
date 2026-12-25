@@ -257,11 +257,15 @@ return function(H)
       return path:find("gopath-spec.invalid", 1, true) ~= nil
     end
     untouched(share, function()
-      for _, name in ipairs({
-        "//gopath-spec.invalid/share/dir/a.md",
-        "\\\\gopath-spec.invalid\\share\\a.md",
-        "\\\\?\\UNC\\gopath-spec.invalid\\share\\a.md",
-      }) do
+      local names = { "//gopath-spec.invalid/share/dir/a.md" }
+      -- a backslash is an ordinary character of a file name elsewhere: such a name has no folder
+      if windows then
+        vim.list_extend(names, {
+          "\\\\gopath-spec.invalid\\share\\a.md",
+          "\\\\?\\UNC\\gopath-spec.invalid\\share\\a.md",
+        })
+      end
+      for _, name in ipairs(names) do
         for _, dir in ipairs(searches(base, name)) do
           H.eq(dir, same(base .. "/cwd"), "no git root is looked for there")
         end
