@@ -74,7 +74,7 @@ and then answering every subsequent lookup from memory in well under 10 ms.
    background**. The index itself is read by the first lookup that needs it
    (about 23 ms on 20.5k paths in the table below, 40–60 ms on 26.4k paths
    measured 2026-10-22) — that cost moved out of the `VeryLazy` wave and onto
-   the first `gF` of a session. A file that lookup rejects (unparseable, built
+   the first `gP` of a session. A file that lookup rejects (unparseable, built
    for other roots) is not read again; it starts one background rebuild
    instead.
 2. When the cursor lands on a truncated/partial path, the resolver first asks
@@ -181,7 +181,7 @@ needs no external tools (`fd`/`rg` are used only by the synchronous
   index that changes during a save is saved after it. Quitting gives up a
   running save: the file of before stays, with its age, and the next session
   rebuilds once that is older than `max_cache_age`.
-- **Loading:** the first jump of a session (`gF` and the like, `:Gopath
+- **Loading:** the first jump of a session (`gP` and the like, `:Gopath
   probe`, check, copy) reads the file in pieces of 64 KiB and waits for it
   without holding up the editor (in one go it took 40 ms at 22,000 paths and
   670 ms at 300,000). Then what is under the cursor is resolved again; nothing
@@ -253,9 +253,6 @@ half the disk. If several files match the winning candidate, the **shortest**
 absolute path is preferred (`pick_best`), and commands may present a
 `vim.ui.select` picker (`ask_on_ambiguous`).
 
-For interactive selection, candidates are additionally ranked by filename
-similarity (Levenshtein, `truncated.similarity_threshold`) — see
-[`alternate/helpers/matcher.lua`](../lua/gopath/alternate/helpers/matcher.lua).
 
 ---
 
@@ -321,11 +318,11 @@ two cache writes while Neovim was still starting.
 require("gopath").setup({
   truncated = {
     enable                 = true,   -- master switch for cache + truncated resolution
-    use_cache              = true,   -- consult the in-memory cache before live search
+    use_cache              = true,   -- periodic background refresh of the cache
     cache_refresh_interval = 600,    -- seconds between periodic refresh checks
     max_cache_age          = 3600,   -- seconds before the cache is considered stale
-    live_search_fallback   = true,   -- fall back to a live search on cache miss
-    similarity_threshold   = 75,     -- 0–100; filename similarity for disambiguation
+    live_search_fallback   = true,   -- accepted, but not read at present
+    similarity_threshold   = 75,     -- accepted, but not read at present
     cache_roots            = nil,    -- nil = auto-detect (cwd, stdpaths, git root)
     index_home             = false,  -- auto-detect may take the home folder (or one above it) as a root
     extra_roots            = nil,    -- folders indexed on top of the roots, e.g. { "~/notes" }
@@ -362,8 +359,7 @@ limit) — see the [configuration.md](configuration.md).
   `:Gopath cache build`). If the file lives outside the default roots, add it
   with `:Gopath cache add-root <dir>` or set `truncated.cache_roots`.
 - **Resolution finds the wrong file.** Increase `tailsearch.max_components` so a
-  longer, more specific suffix is tried first, and/or raise
-  `similarity_threshold`.
+  longer, more specific suffix is tried first.
 - **Build feels heavy.** Lower `max_depth`, extend `excluded_dirs`, or pin
   `cache_roots` to just the directories you care about.
 - **"The path cache stopped at … files".** A scan root is huge (usually the

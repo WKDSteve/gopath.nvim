@@ -91,7 +91,7 @@ Self-gating like the other two: an empty list / `nil` when ui.nvim (soft
 dependency, for `ui.contextmenu`) is not installed, or nothing resolves.
 What "nothing under the cursor" means here is `resolve_at_cursor`'s own
 answer, except that a file that does not exist is offered only when the text
-has a slash (on Windows also a backslash) or a file extension: `gF` offers to
+has a slash (on Windows also a backslash) or a file extension: `gP` offers to
 create a file for any word, the menu does not — and **except** when the buffer is still in Visual mode at the
 moment the host calls `items()` (a right-click while a selection is up,
 before any `<Esc>`): then the SELECTED text is resolved instead, via

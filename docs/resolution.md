@@ -35,7 +35,7 @@ Every resolver returns a `GopathResult` (or `nil`):
 |-------|---------|
 | `path` | Absolute path, **forward-slash canonical** internally |
 | `range` | `{ line, col }` to jump to, or `nil` |
-| `kind` | `"file"`: a plain path (found or not); `"module"`: a language module a require/import resolver found; `"help"`, `"url"`, `"commit"` |
+| `kind` | `"file"`: a plain path (found or not); `"module"`: a language module a require/import resolver found; `"field"`: a member inside a module; `"help"`, `"url"`, `"commit"` |
 | `source` | Which resolver produced it (debugging) |
 | `confidence` | `0–1`; higher wins earlier |
 | `exists` | Whether the path was confirmed on disk |
@@ -54,6 +54,7 @@ in order and returns the first success:
 | Phase | Resolver | Trigger |
 |-------|----------|---------|
 | 1 | `:help` subject | token looks like a Vim help tag |
+| 1.5 | URL with a scheme | `https://…`, `file://…`, `mailto:…` or `www.` — before every file resolver |
 | 1.7 | **share** | a path on another computer (`//server/x`, `\\server\x`, `\\?\UNC\...`), only for a caller that merely looks (menu, hover, `resolve_line`): it is named, not looked up — `exists = false`, `unchecked = true`. The keys and commands of gopath pass `shares = true` and look it up as ever |
 | 2 | `$VAR` env path | token starts with `$` or `${` |
 | 2.5 | **task id** | `<area>/<slug>` under the cursor, resolved by [tasks.nvim](https://github.com/WKDSteve/tasks.nvim) (`tasks_nvim.resolve`) — only when tasks.nvim is installed and a vault has that area and task; an open task and a finished one, or the id in two `tasks.vaults`, are offered to pick from |
@@ -62,6 +63,7 @@ in order and returns the first success:
 | 3 | **filetoken** | `<cfile>` under cursor; searches `&path` (honouring `suffixesadd`), rtp, then the **cache** |
 | 3.5 | **linepath** | scans the whole current line (stacktraces, extension-driven, absolute); resolves absolute → cwd-relative → **buffer-relative** → cache tail |
 | 4 | Language pipeline | LSP → Treesitter → builtin (per filetype, e.g. Lua `require`). The LSP step returns immediately when no client is attached — see below |
+| 4.5 | bare-host URL | `github.com/x/y`, `git@host:a/b` — only after every file resolver missed |
 | 5 | filetoken fallback | the low-confidence/non-existent result held from phase 3 |
 | 6 | raw `<cfile>` | last resort |
 
@@ -165,7 +167,7 @@ tailsearch machinery as above, with a `vim.ui.select` picker on ambiguity.
 
 ## Path lookup caching
 
-`gF` is a keypress, so [`util/path.lua`](../lua/gopath/util/path.lua) is built to
+`gP` is a keypress, so [`util/path.lua`](../lua/gopath/util/path.lua) is built to
 stay off the filesystem. The naive search — stat every candidate under every
 runtimepath entry — costs ~200 `fs_stat` calls per lookup, which on Windows
 (especially with AV/EDR scanning) measured **~9.7 ms per miss** against a

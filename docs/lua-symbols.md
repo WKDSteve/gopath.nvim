@@ -50,7 +50,7 @@ Step 3 is what makes this work:
 
 ```lua
 require("open_nvim.integrations.urlview").setup()
---      ^ gF here resolves even though open.nvim is lazy-loaded on `cmd = "Open"`
+--      ^ gP here resolves even though open.nvim is lazy-loaded on `cmd = "Open"`
 ```
 
 A plugin that is installed but not yet loaded is on neither the runtimepath nor
@@ -162,6 +162,7 @@ require("gopath").setup({
 ```
 
 Setting `languages.lua.resolvers` to a whitelist (e.g. `{ "require_path" }`)
-restricts which Lua resolvers run; `custom_resolvers` injects your own ahead of
+restricts which Lua resolvers run in the `treesitter` and `builtin` pipelines
+(the `lsp` pipeline does not consult it); `custom_resolvers` injects your own ahead of
 the built-ins. See the [Resolution Pipeline](./resolution.md) for how this layer
 sits among the universal resolvers.

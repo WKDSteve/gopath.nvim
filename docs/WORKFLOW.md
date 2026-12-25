@@ -27,7 +27,7 @@ debugging resolvers.
 
 ## Truncated paths: let the cache warm up once, then trust it
 
-The first `gP`/`gF`-style jump on a truncated stack-trace path in a fresh
+The first `gP`-style jump on a truncated stack-trace path in a fresh
 Neovim session may hit the cache before it's finished its deferred ~2s
 initial build — `:Gopath cache info` shows whether a build has completed.
 On a cache miss, resolution falls back to an async live search (shows
@@ -78,7 +78,7 @@ candidates than a tight one.
 
 ## A URL under the cursor opens as a URL now, not as a path to create
 
-`gP` (and anything bound to it — `gF`, `<2-LeftMouse>`) used to turn a URL
+`gP` (and anything bound to it, e.g. `<2-LeftMouse>`) used to turn a URL
 into a local path and then offer to create it: `<cwd>/https:/example.com/…`.
 Two things were wrong and both are fixed: the token character class had no
 `?`, `&` or `#`, so every URL with a query string or fragment was silently
@@ -121,9 +121,7 @@ file that would otherwise have been opened in another application.
 
 Disabling `opts.languages.lua.enable` doesn't disable navigation on `.lua`
 files; it disables gopath's Lua-aware resolvers (`require()` parsing,
-value-origin tracing) for that filetype and falls through to the
-universal resolvers (file paths, help tags) instead. This is the knob to
-reach for if a `custom_resolvers` entry you've written for Lua should be
-the *only* thing running — set `enable = false` and only your custom
-resolvers plus the universal ones remain in the chain, rather than trying
-to out-prioritize the built-in Lua resolvers.
+value-origin tracing) for that filetype, and only the universal resolvers
+(file paths, help tags) answer. It disables your `custom_resolvers` for Lua
+as well. To put your own resolver first, leave `enable = true`: custom
+resolvers already run before the built-in ones.

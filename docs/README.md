@@ -48,8 +48,9 @@ For contributors and people extending gopath.
 ## CI
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push
-and PR: `stylua --check`, `luacheck`, and a headless smoke test
-([`scripts/ci/headless_tests.lua`](../scripts/ci/headless_tests.lua)) that
+and PR (`scripts/test.sh ci`, configured in `.testing.lua`): `stylua`,
+`luacheck` and the suites under `scripts/ci/`. One of them, the headless smoke
+test ([`scripts/ci/headless_tests.lua`](../scripts/ci/headless_tests.lua)),
 boots gopath and executes every `TESTS/*.lua` fixture as a plain Lua chunk to
 catch load-time regressions.
 

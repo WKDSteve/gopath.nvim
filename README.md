@@ -47,7 +47,7 @@ the right line.
 >
 > **[tasks.nvim](https://github.com/WKDSteve/tasks.nvim)** — a task id
 > (`lib.nvim/my-task`) in a to-do list, a commit message or a comment opens its
-> task file, open or finished; with gF and `:Gopath open`, several matches are
+> task file, open or finished; with gP and `:Gopath open`, several matches are
 > offered to pick from, told apart by kind, finishing day or path (also by the
 > context menu's Open and Reveal). A group symbol (`[[group/perf]]`, cursor on the
 > name) opens the file that explains the group. Only an id a vault

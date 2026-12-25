@@ -108,10 +108,11 @@ Unified command with tab-completion at every level:        *:Gopath*
       Resolve the file path under the cursor and act on it, as the
       subcommand says.
 
-  :Gopath open [edit|split|vsplit|tab|explorer]
+  :Gopath open [edit|split|vsplit|tab|explorer|filetree]
       Resolve and open target with the given mode.
       "explorer" reveals the target in the system file manager
-      (Explorer/Finder/…) instead of opening a buffer for it.
+      (Explorer/Finder/…) instead of opening a buffer for it, "filetree"
+      in filetree.nvim.
       Default mode: edit (current window).
 
   :Gopath copy
@@ -124,7 +125,19 @@ Unified command with tab-completion at every level:        *:Gopath*
       Check whether the path under cursor exists; offer to create it
       if missing (does not open on a hit).
 
-  :Gopath probe [edit|split|vsplit]
+  :Gopath commit [ask|web|float|split|vsplit|tab|current]
+      Open the commit hash under the cursor (a02ddae or repo@a02ddae) as a
+      git show view or as its web page. Default: ask.
+
+  :Gopath to-repos-dir
+      Rewrite a repos-root path on the current line, or in the visual
+      range, to $REPOS_DIR/... (env_variable_resolution.shorten_dirs).
+
+  :Gopath to-nvim-dir
+      The same for the config folder, to $NVIM_CONFIG_DIR/...
+      (env_variable_resolution.shorten_known_dirs).
+
+  :Gopath probe [edit|split|vsplit|explorer|filetree]
       Suffix-based search using path under cursor or visual selection.
       Default: vsplit.  See |gopath-probe|.
 
@@ -158,12 +171,20 @@ gopath.nvim tries each phase in order and returns the first success.
       When the token under cursor looks like a Vim help tag (vim.api.*,
       vim.fn.*, etc.) it is opened with :help.
 
+  Phase 1.5 - URL with a scheme (https://, file://, mailto:) or "www.",
+      before every file resolver. See |gopath-config-url|.
+
   Phase 2 - Environment variable path
       $VAR/path/file.md  and  ${VAR}/path/file.md  are expanded before file
       lookup: a root of lib.nvim's registry (lib.nvim.fs.roots: the user's
       own roots, $REPOS_DIR, and $NVIM_CONFIG_DIR = stdpath("config")) first,
       then the current process environment, then the gopath-own
       `env_variable_resolution.shorten_known_dirs`.
+
+  Phase 2.5 - Task id and commit
+      An <area>/<slug> task id opens its task file (tasks.nvim, when
+      installed). A commit hash, or a diff line in a git show view that
+      gopath made, opens the commit or the file.
 
   Phase 3 - filetoken  (generic <cfile> resolver)
       Expands <cfile>, strips error-message prefixes, parses :line:col,
@@ -242,6 +263,9 @@ gopath.nvim tries each phase in order and returns the first success.
       read + line-scan; it is rebuilt automatically once the file's mtime
       changes.
 
+  Phase 4.5 - A bare-host URL (github.com/x/y), once every file resolver
+      came up empty.
+
   Phase 5 - Fallback
       Returns the Phase 3 filetoken result (even if non-existent) so the
       alternate fallback / create-on-missing dialog can handle it; then
@@ -285,7 +309,7 @@ Keymaps:
   <leader>pp  (visual)   probe selected text, open in vsplit
 
 Commands:
-  :Gopath probe [mode]   (mode: edit | split | vsplit)
+  :Gopath probe [mode]   (mode: edit | split | vsplit | explorer | filetree)
   :GopathProbe[!]        (! = split)
 
 ==============================================================================
@@ -438,13 +462,35 @@ mappings = {
 
                                                      *gopath-config-commands*
 commands = {
-  resolve = true,
-  open    = true,
-  copy    = true,
-  debug   = true,
+  resolve      = true,
+  open         = true,
+  copy         = true,
+  debug        = true,
+  check        = true,
+  to_repos_dir = true,
+  to_nvim_dir  = true,
 }
-    Set to false to disable the individual alias commands.
+    Set a key to false to disable that alias command.
     Set commands = false to disable ALL user commands.
+
+                                                        *gopath-config-other*
+tasks   = { enable = true, vaults = nil }
+    Task ids under the cursor, resolved through tasks.nvim.
+
+commit  = { enable = true, open = "float" }
+    Commit hashes. open: "float" | "split" | "vsplit" | "tab" | "current"
+    | "web".
+
+create_on_missing = { enable = true, confirm = true }
+    Offer to create a missing file.
+
+env_variable_resolution = { enable = true, ... }
+    $VAR/path expansion and the shortening commands.
+
+languages = { lua = { enable = true }, ... }
+    Per-filetype language resolvers.
+
+    All options, including these tables in full: docs/configuration.md.
 
 ==============================================================================
 9. LANGUAGE SUPPORT                                        *gopath-languages*

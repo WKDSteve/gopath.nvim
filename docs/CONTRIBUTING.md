@@ -45,12 +45,13 @@ require("gopath").setup({ mode = "hybrid" })
 
 | Path | Contains |
 | --- | --- |
-| `lua/gopath/providers/` | Sources of a candidate: LSP, Treesitter, line extraction |
+| `lua/gopath/providers/` | Sources of a candidate: LSP, Treesitter, builtin, the token under the cursor |
 | `lua/gopath/resolvers/` | Turning a candidate into a real path |
 | `lua/gopath/truncated/` | The filesystem cache and suffix search for truncated tails |
 | `lua/gopath/alternate/` | The fuzzy last phase |
-| `lua/gopath/open/` | Opening: window targets, create-on-missing, the file manager |
-| `lua/gopath/external/` | Non-text targets handed to the system application |
+| `lua/gopath/open/` | Opening: window targets, help, the commit view |
+| `lua/gopath/create.lua` | Create-on-missing |
+| `lua/gopath/external/` | Non-text targets handed to the system application, and the file-manager reveal |
 | `lua/gopath/bindings/` | The `:Gopath` route tree, the aliases and the keymaps |
 | `lua/gopath/config/` | Defaults and `setup()` validation |
 | `lua/gopath/util/` | Shared path helpers |

@@ -14,7 +14,7 @@ configured for.
   `providers/builtin.lua`, `providers/token.lua`
 - **Keymaps:** `gP` open here, `g\|` split, `` g\ `` vsplit, `g}` tab,
   `gY` copy `path:line:col`, `g?` debug (print resolution chain)
-- **Usercmds:** `:Gopath open [edit|split|vsplit|tab]`, `:GopathOpen`,
+- **Usercmds:** `:Gopath open [edit|split|vsplit|tab|explorer|filetree]`, `:GopathOpen`,
   `:Gopath copy`, `:GopathCopy`, `:Gopath debug`, `:GopathDebug`,
   `:GopathResolve`
 - **Config:** `opts.mode` (default `"hybrid"`), `opts.order` (default
@@ -82,8 +82,8 @@ a buffer — not just resolved.
   (`resolve_text`), `util/url.lua`
 - **Keymaps:** `<leader>pp` in normal mode (path under cursor) and visual
   mode (selected text) — both open in a vertical split
-- **Usercmds:** `:Gopath probe [edit|split|vsplit]`, `:GopathProbe[!]`
-  (`!` = split)
+- **Usercmds:** `:Gopath probe [edit|split|vsplit|explorer|filetree]`,
+  `:GopathProbe[!]` (`!` = split)
 
 ## Fuzzy alternate resolution
 
@@ -120,8 +120,8 @@ nothing about which alternate was meant here.
 ## Create on missing
 
 If no exact file and no fuzzy alternate is found, offers to create the
-file (a button dialog via ui.nvim's `ui.kit.confirm`, falling back to
-`vim.ui.select`) and jumps straight into it, creating parent directories as
+file (a button dialog, lib.nvim's `ui.kit.create_on_missing`) and jumps
+straight into it, creating parent directories as
 needed. If the unresolved path has an existing ancestor directory and
 [filetree.nvim](https://github.com/WKDSteve/filetree.nvim) is installed,
 the dialog offers a second option to open that directory there instead of
