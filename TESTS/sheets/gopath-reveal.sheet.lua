@@ -64,10 +64,10 @@ return {
         if #new ~= 1 or vim.bo.buftype ~= "nofile" then return false end
         local program, argv = new[1].program, new[1].argv
         if program:find("^p[ow]") then
-          -- win_reveal.ps1: ... -File <script> -Path <path> [-Select]
-          local select = argv[#argv] == "-Select"
-          if select then argv[#argv] = nil end
-          return select == file and argv[#argv - 1] == "-Path" and _G.names(argv, rel)
+          -- ... -Command <the text of win_reveal.ps1, then } -Path '<path, each ' doubled>' [-Select]>
+          local path, select = (argv[#argv] or ""):match("\n} %-Path '([^\n]*)'([^'\n]*)$")
+          if not path or argv[#argv - 1] ~= "-Command" then return false end
+          return select == (file and " -Select" or "") and _G.names({ (path:gsub("''", "'")) }, rel)
         end
         if vim.fn.has("mac") == 1 then return program == "open" and _G.names(argv, rel, file and { "-R" } or {}) end
         return program == (file and "nautilus" or "xdg-open") and _G.names(argv, rel)
