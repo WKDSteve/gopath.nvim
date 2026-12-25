@@ -125,7 +125,8 @@ Unified command with tab-completion at every level:        *:Gopath*
 
   :Gopath commit [ask|web|float|split|vsplit|tab|current]
       Open the commit hash under the cursor (a02ddae or repo@a02ddae) as a
-      git show view or as its web page. Default: ask.
+      git show view or as its web page. Default: ask. In the git show view
+      `q` closes it.
 
   :Gopath to-repos-dir
       Rewrite a repos-root path on the current line, or in the visual
@@ -536,6 +537,18 @@ env_variable_resolution = { enable = true, ... }
 
 languages = { lua = { enable = true }, ... }
     Per-filetype language resolvers.
+
+which_key = true
+    Label the probe keymap's prefix in which-key.nvim, when installed.
+
+deps_popup = true
+    One-time popup after install that lists the CLI tools the plugin wants.
+
+integrations = { ui_menu = true }
+    false keeps ui.nvim's right-click menu from showing the Paths entry.
+
+dev_mode = false
+    Show debug-level notifications.
 
     All options, including these tables in full: docs/configuration.md.
 
