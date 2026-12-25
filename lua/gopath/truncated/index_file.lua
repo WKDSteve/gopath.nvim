@@ -33,9 +33,13 @@ local fs_close = async.wrap(uv.fs_close, 2)
 local fs_rename = async.wrap(uv.fs_rename, 3)
 local fs_unlink = async.wrap(uv.fs_unlink, 2)
 
----How often a rename or an open is tried, and the pause between two tries (ms). Windows refuses to replace a file that
----somebody has open (another editor reading the index, a virus scanner), and to open one in the moment it is replaced.
+---How often an open is tried, and the pause between two tries (ms): Windows refuses to open a file in the moment it is
+---replaced.
 local BUSY_TRIES, BUSY_PAUSE = 25, 20
+---How long a rename is tried, and the longest pause between two tries (ms); the pauses grow from BUSY_PAUSE. Windows
+---refuses to replace a file that somebody has open: another editor reading the index, a virus scanner, a backup. Nobody
+---waits for a save, so it has more time than an open.
+local RENAME_FOR, RENAME_PAUSE_MAX = 5000, 250
 local BUSY = { EPERM = true, EACCES = true, EBUSY = true }
 
 ---@class Gopath.IndexFile.Data
@@ -125,11 +129,13 @@ function M.write(path, data, cb)
       return false, "write failed: " .. tostring(write_err or close_err)
     end
     local rename_err = fs_rename(tmp, path)
-    for _ = 2, BUSY_TRIES do
-      if not rename_err or cancelled or not BUSY[tostring(rename_err):match("^%u+")] then break end
+    local since, wait = uv.hrtime(), BUSY_PAUSE
+    while rename_err and not cancelled and BUSY[tostring(rename_err):match("^%u+")] do
+      if (uv.hrtime() - since) / 1e6 >= RENAME_FOR then break end
       async.await(function(resume)
-        vim.defer_fn(resume, BUSY_PAUSE)
+        vim.defer_fn(resume, wait)
       end)
+      wait = math.min(wait * 2, RENAME_PAUSE_MAX)
       if not cancelled then rename_err = fs_rename(tmp, path) end
     end
     if rename_err then
