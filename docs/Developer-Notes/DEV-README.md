@@ -602,18 +602,26 @@ languages = {
   lua = {
     enable = true,
     resolvers = {
-      "require_path",  -- Only require() resolution
-      "chain",         -- Only chain resolution
+      "require_path",    -- require("module") to its file
+      "symbol_locator",  -- config.setup() to its definition, through the LSP
+      "chain",           -- these two: the same without a language server
+      "binding_index",
     },
   },
 }
 ```
+
+The list applies to every provider pass (LSP, Treesitter, builtin); its order
+changes nothing. Without `symbol_locator` the LSP pass does not ask the language
+server, and `chain` or `binding_index` alone resolve nothing: they feed
+`symbol_locator`.
 
 #### Available Lua Resolvers:
 * `require_path` - Resolve `require("module")` to file
 * `binding_index` - Map identifiers to modules
 * `alias_index` - Resolve aliases
 * `chain` - Extract dotted chains
+* `identifier_locator` - Bare variable holding a `require()` to its module
 * `value_origin` - Find initializer locations
 * `symbol_locator` - Locate symbols in files
 

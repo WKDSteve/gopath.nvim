@@ -162,6 +162,11 @@ require("gopath").setup({
 ```
 
 Setting `languages.lua.resolvers` to a whitelist (e.g. `{ "require_path" }`)
-restricts which Lua resolvers run; `custom_resolvers` injects your own ahead of
-the built-ins. See the [Resolution Pipeline](./resolution.md) for how this layer
+restricts which Lua resolvers run, in every provider pass. The list is a set:
+the order of its names changes nothing, and an empty list runs none. Without
+`symbol_locator` there is no jump to a definition through the language server;
+its Treesitter fallback also needs `chain` and `binding_index` in the list.
+The names are the ones in the table above except `local_to_module` and
+`table_locator`, which are helpers of the others. `custom_resolvers` injects
+your own ahead of the built-ins. See the [Resolution Pipeline](./resolution.md) for how this layer
 sits among the universal resolvers.
