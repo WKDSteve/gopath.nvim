@@ -72,7 +72,8 @@ end
 ---Walks `roots` with bounded concurrency via
 ---libuv `fs_scandir` (no external tool required) and collects files whose path
 ---ends with `tail`. Stops early once `limit` matches are found. A linked file counts as a file; a linked folder is
----walked when it leads out of the roots (dotfiles), once, and never when it holds a root or the home folder.
+---walked when it leads out of the roots (dotfiles), once, and never when it holds the root it was reached from or the
+---home folder. When it holds another root, the walk stops there as well.
 ---
 ---No folder is read twice. A root inside another root is where the outer walk stops, not a root to drop: its own walk
 ---starts at depth 0 there, so it reaches deeper, and an excluded folder on the way to it does not matter.
@@ -96,7 +97,7 @@ function M.find_async(tail, opts, on_done)
   local concurrency = opts.max_concurrency or 16
   local excluded, max_depth = walk_settings()
 
-  local queue = {} -- pending { dir, key, depth }
+  local queue = {} -- pending { dir, key, depth, top }
   local is_root = {} -- the roots, by real path
   local walked = {} -- real paths of the roots and of the linked folders that were followed
   local seen = {} -- de-dupe matches
@@ -127,7 +128,7 @@ function M.find_async(tail, opts, on_done)
       local key = real_path(roots[i]) or spelled(roots[i])
       if not is_root[key] then
         is_root[key] = true
-        queue[#queue + 1] = { dir = roots[i], key = key, depth = 0 }
+        queue[#queue + 1] = { dir = roots[i], key = key, depth = 0, top = key }
         walked[#walked + 1] = key
       end
     end
@@ -135,14 +136,16 @@ function M.find_async(tail, opts, on_done)
   local home = real_path(uv.os_homedir()) or ""
 
   ---@param dir string  a linked folder
+  ---@param top string  the root it was reached from
   ---@return string|nil real  its real path when it is to be walked
-  local function follow(dir)
+  local function follow(dir, top)
     local real = real_path(dir)
     if not real then return nil end
     for _, w in ipairs(walked) do
-      if real == w or vim.startswith(real, w .. "/") or vim.startswith(w, real .. "/") then
-        return nil
-      end
+      if real == w or vim.startswith(real, w .. "/") then return nil end
+      -- another root in it is no reason to leave the rest of it out
+      local stops = is_root[w] and w ~= top
+      if not stops and vim.startswith(w, real .. "/") then return nil end
     end
     -- the home folder or what holds it, the root of the disk included
     if real == home or vim.startswith(home .. "/", real .. "/") then return nil end
@@ -166,7 +169,7 @@ function M.find_async(tail, opts, on_done)
 
   ---Scan one directory; push child dirs back onto the queue, collect matches.
   ---@internal
-  ---@param item { dir:string, key:string, depth:integer }
+  ---@param item { dir:string, key:string, depth:integer, top:string }
   local function scan_one(item)
     uv.fs_scandir(item.dir, function(err, handle)
       if done then return end
@@ -205,12 +208,14 @@ function M.find_async(tail, opts, on_done)
         elseif typ == "directory" and not excluded[name] and item.depth < max_depth then
           local key ---@type string|nil
           if linked then
-            key = follow(full)
+            key = follow(full, item.top)
           else
             key = item.key .. "/" .. spelled(name)
             if is_root[key] then key = nil end
           end
-          if key then queue[#queue + 1] = { dir = full, key = key, depth = item.depth + 1 } end
+          if key then
+            queue[#queue + 1] = { dir = full, key = key, depth = item.depth + 1, top = item.top }
+          end
         end
       end
 

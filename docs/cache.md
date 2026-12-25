@@ -290,6 +290,10 @@ stops there and the inner root gets a walk of its own: it goes `max_depth + 2`
 folders down from the inner root, and an excluded folder above that root does
 not matter. So nesting never costs a hit.
 
+A linked folder outside the roots is walked as well, also when it holds another
+root: the walk stops at that root. A link to the root it was reached from, to a
+folder above that root, or to one that holds the home folder is not followed.
+
 See [resolution.md](./resolution.md) for how this fits into the full pipeline.
 
 ---
