@@ -80,7 +80,8 @@ and then answering every subsequent lookup from memory in well under 10 ms.
 2. When the cursor lands on a truncated/partial path, the resolver first asks
    the **in-memory cache** (instant).
 3. On a cache miss it falls back to an **asynchronous live search** that shows a
-   progress message and opens the file once found.
+   progress message and opens the file once found (unless
+   `truncated.live_search_fallback` is `false`).
 
 ---
 
@@ -265,6 +266,9 @@ than `max_depth`), or none of the files it names is on disk any more, resolution
 2. runs `finder.find_async` (async libuv walk, off the main loop),
 3. opens the buffer once a match is found, or reports no match.
 
+`truncated.live_search_fallback = false` turns this search off: only the cache
+answers, and a miss is reported as no match.
+
 See [resolution.md](./resolution.md) for how this fits into the full pipeline.
 
 ---
@@ -321,8 +325,7 @@ require("gopath").setup({
     use_cache              = true,   -- periodic background refresh of the cache
     cache_refresh_interval = 600,    -- seconds between periodic refresh checks
     max_cache_age          = 3600,   -- seconds before the cache is considered stale
-    live_search_fallback   = true,   -- accepted, but not read at present
-    similarity_threshold   = 75,     -- accepted, but not read at present
+    live_search_fallback   = true,   -- on a cache miss, walk the roots for the file
     cache_roots            = nil,    -- nil = auto-detect (cwd, stdpaths, git root)
     index_home             = false,  -- auto-detect may take the home folder (or one above it) as a root
     extra_roots            = nil,    -- folders indexed on top of the roots, e.g. { "~/notes" }

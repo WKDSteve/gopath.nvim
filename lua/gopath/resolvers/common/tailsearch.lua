@@ -84,6 +84,14 @@ local function path_ends_with(abs, tail)
   return abs:sub(#abs - #tail, #abs - #tail) == "/"
 end
 
+---False when `truncated.live_search_fallback = false`: then only the index answers, a miss walks no folder.
+---@internal
+---@return boolean
+local function live_search_enabled()
+  local truncated = require("gopath.config").get().truncated
+  return not (truncated and truncated.live_search_fallback == false)
+end
+
 -- ── Public utilities ─────────────────────────────────────────────────────────
 
 ---Collect sensible search roots in priority order.
@@ -481,8 +489,8 @@ end
 
 ---Resolve `tail` without blocking the UI. Tries the cache first; on a miss, or
 ---when none of its hits is on disk any more, runs the async libuv filesystem
----walk. `on_live_start` (if given) fires exactly when the slow live search begins, so callers can show a progress
----message only when it is actually needed.
+---walk, unless `truncated.live_search_fallback` is false. `on_live_start` (if given) fires exactly when the slow
+---live search begins, so callers can show a progress message only when it is actually needed.
 ---@param tail string  already sanitized path tail
 ---@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
 ---@param on_done fun(result: table|nil)
@@ -498,6 +506,7 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
 
   ---The live filesystem search.
   local function live()
+    if not live_search_enabled() then return on_done(nil) end
     local ok, finder = pcall(require, "gopath.truncated.finder")
     if not ok then
       on_done(nil)
@@ -636,6 +645,7 @@ function M.probe(raw, opts, on_done)
     or {}
   ---The live search: the whole name, then the cut one.
   local function live()
+    if not live_search_enabled() then return finish({}, 0.85) end
     local ok, finder = pcall(require, "gopath.truncated.finder")
     if not ok then
       on_done(nil)

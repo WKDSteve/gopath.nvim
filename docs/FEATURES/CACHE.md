@@ -89,8 +89,8 @@ message, runs an async libuv walk with early-exit once enough matches are
 found, and opens the buffer once found or reports no match.
 
 - **Module:** `truncated/finder.lua`
-- **Config:** none; `opts.truncated.live_search_fallback` is accepted but not
-  read at present
+- **Config:** `opts.truncated.live_search_fallback` (default `true`); `false`
+  turns the walk off, so only the cache answers
 
 ## `BufWritePost` cache invalidation
 
