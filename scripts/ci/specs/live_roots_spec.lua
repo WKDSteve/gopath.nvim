@@ -407,6 +407,32 @@ return function(H)
     end)
   end)
 
+  H.check("walk: a link to a folder that holds another root is still followed", function()
+    local base = H.tmpdir()
+    local hit = H.write(base .. "/dotfiles/plugin/hit.lua")
+    H.mkdir(base .. "/cwd")
+    -- a junction needs no privilege on Windows
+    local function link(target, at)
+      assert(vim.uv.fs_symlink(target, at, { dir = true, junction = true }))
+    end
+    link(base .. "/dotfiles", base .. "/cwd/conf")
+    H.buf({ "" }, { name = H.write(base .. "/dotfiles/lua/a.md") })
+    link(base .. "/dotfiles", base .. "/dotfiles/lua/up")
+    editor({ base = base, cwd = base .. "/cwd" }, function()
+      local hits, count = find("hit.lua")
+      H.same(
+        vim.tbl_map(function(path)
+          return same(assert(vim.uv.fs_realpath(path)))
+        end, hits),
+        { same(hit) },
+        "the folder of the buffer does not keep the link out"
+      )
+      H.eq(count[same(base .. "/cwd/conf/lua")], nil, "a root is not read through the link")
+      H.eq(count[same(base .. "/dotfiles/lua/up")], nil, "a link up from a root is not followed")
+      each_once(count)
+    end)
+  end)
+
   H.check("walk: a sibling whose name starts alike is no nested root", function()
     local base = H.tmpdir()
     H.write(base .. "/foo/in/hit.lua")
