@@ -26,6 +26,18 @@ return function(H)
     H.eq(cfg.integrations.ui_menu, true)
   end)
 
+  -- Passing the defaults back to setup() walks every key the schema descends
+  -- into; a key missing from KNOWN is reported as unknown. Tables whose keys are
+  -- not a closed set (`languages`, `shorten_dirs`, ...) are not walked, and keys
+  -- whose default is nil are not in the table at all.
+  H.check("defaults: every key of DEFAULTS is a known option", function()
+    local defaults = require("gopath.config.DEFAULTS")
+    config.setup(vim.deepcopy(defaults))
+    local issues = config.issues()
+    config.setup({})
+    H.same(issues, {})
+  end)
+
   H.check("defaults: every registered filetype has a language entry", function()
     local cfg = config.get()
     -- gopath.registry keys RES by filetype; a filetype missing here would make
