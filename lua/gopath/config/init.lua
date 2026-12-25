@@ -57,12 +57,14 @@ end
 ---    guard: `truncated.excluded_dirs` (`vim.tbl_contains(config.excluded_dirs,
 ---    name)` in `truncated/cache.lua`'s `is_excluded()`, reached from the
 ---    async scan callback on every directory visited).
----  * `"open"` — a table whose own keys are not a closed set (`languages` is
----    keyed by filetype, including ones gopath has no built-in resolver for)
----    and are therefore never flagged as unknown, nor recursed into.
+---  * `"languages"` — a table keyed by filetype, including ones gopath has no
+---    built-in resolver for, so its keys are never flagged as unknown. Of each
+---    entry only `resolvers` is checked, as a `"string_list"`: the registry
+---    looks names up in it, and a bare string holds none, which would switch
+---    every resolver of the filetype off.
 ---  * a nested table — recursed into, the same way as the top level: an
 ---    unknown key is flagged (by its full dotted path) but kept (extension
----    point), a `"list"`/`"open"`/`"number"` leaf is type-checked, and a
+---    point), a `"list"`/`"languages"`/`"number"` leaf is type-checked, and a
 ---    further nested table is validated the same way again, to whatever
 ---    depth the schema actually has. Leaf value types this fleet's consumers
 ---    already guard well enough for themselves (`string|string[]|false`
@@ -85,14 +87,14 @@ end
 ---    `tailsearch.max_components`/`tailsearch.limit` (`math.min`/`math.max`
 ---    on the resolve fast path). Zero and negative values are left alone —
 ---    every one of those consumers already tolerates them.
----@alias GopathConfigSpec true|"list"|"string_list"|"open"|"number"|table<string, GopathConfigSpec>
+---@alias GopathConfigSpec true|"list"|"string_list"|"languages"|"number"|table<string, GopathConfigSpec>
 ---@type table<string, GopathConfigSpec>
 local KNOWN = {
   dev_mode = true,
   mode = true,
   order = "list",
   lsp_timeout_ms = "number",
-  languages = "open",
+  languages = "languages",
   alternate = {
     enable = true,
     similarity_threshold = "number",
@@ -232,7 +234,7 @@ local describe_unknown = require("lib.lua.config.schema").describe_unknown
 ---extension point -- see the "unknown keys are kept" spec) so a typo like
 ---`truncted` for `truncated`, or `alternate.frecency.max_bnus` for
 ---`max_bonus`, is at least visible instead of silently leaving the real
----option at its default forever. A `"list"`/`"string_list"`/`"open"`/`"number"`
+---option at its default forever. A `"list"`/`"string_list"`/`"languages"`/`"number"`
 ---leaf whose value does not fit is dropped instead -- one field falls back to
 ---its default rather than a crash three modules downstream: `order = "lsp"`
 ---(a string, not a list) used to throw "table expected, got string" out of
@@ -283,8 +285,23 @@ local function validate_value(value, spec, path, allow_false, found_issues)
       got
     )
     return nil, false
-  elseif spec == "open" then
-    if type(value) == "table" then return value, true end
+  elseif spec == "languages" then
+    if type(value) == "table" then
+      local clean_value = {}
+      for ft, lang in pairs(value) do
+        if type(lang) == "table" and lang.resolvers ~= nil then
+          local lang_path = ("%s.%s.resolvers"):format(path, tostring(ft))
+          local _, keep =
+            validate_value(lang.resolvers, "string_list", lang_path, false, found_issues)
+          if not keep then
+            lang = vim.tbl_extend("force", {}, lang)
+            lang.resolvers = nil
+          end
+        end
+        clean_value[ft] = lang
+      end
+      return clean_value, true
+    end
     found_issues[#found_issues + 1] = ("option '%s' must be a table, got %s -- using the default"):format(
       path,
       type(value)

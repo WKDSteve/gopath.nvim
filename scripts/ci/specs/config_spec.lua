@@ -262,6 +262,32 @@ return function(H)
     end)
   end)
 
+  H.check("setup: a languages.<ft>.resolvers that is no list of names is dropped", function()
+    H.config_sandbox(function(c)
+      for _, bad in ipairs({ "require_path", true, { symbol_locator = true }, { 42 } }) do
+        local lua_opts = { enable = true, custom_resolvers = {}, resolvers = bad }
+        H.capture_notify(function()
+          c.setup({ languages = { lua = lua_opts, haskell = { enable = false } } })
+        end)
+        local label = vim.inspect(bad)
+        H.eq(c.get().languages.lua.resolvers, nil, label .. ": the default, all of them")
+        H.same(c.get().languages.lua.custom_resolvers, {}, label .. ": the sibling stays")
+        H.eq(c.get().languages.haskell.enable, false, label .. ": so does the other filetype")
+        H.eq(lua_opts.resolvers, bad, label .. ": the caller's table is not touched")
+        H.match(
+          table.concat(c.issues(), "\n"),
+          "option 'languages%.lua%.resolvers' must be a list of strings"
+        )
+      end
+
+      for _, good in ipairs({ { "require_path" }, {} }) do
+        c.setup({ languages = { lua = { resolvers = good } } })
+        H.same(c.get().languages.lua.resolvers, good, "a list is taken as it is")
+        H.same(c.issues(), {})
+      end
+    end)
+  end)
+
   H.check(
     "setup: a wrong-type number-shaped field degrades to its default instead of the "
       .. "crash it used to cause downstream (ERR-22)",
