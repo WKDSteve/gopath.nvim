@@ -33,9 +33,11 @@ The view is a scratch buffer: `filetype=git`, read-only, wiped when hidden;
 
 git is asked without blocking the editor. When its answer arrives and you have
 gone to another window, the window shows another buffer or it is closed,
-`split`, `vsplit`, `tab` and `current` open nothing and a message says so; ask
-again from where you want it. The same holds for a file read from a commit. A
-float is shown all the same.
+`float`, `split`, `vsplit`, `tab` and `current` open nothing and a message says
+so; ask again from where you want it. The same holds for a file read from a
+commit. For a commit the repository lacks, the offer below is then not put up
+either: the message says that the commit is missing there. After a chosen fetch
+the same rule holds for what was fetched.
 
 ## Which repository
 
