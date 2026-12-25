@@ -39,6 +39,39 @@ return function(H)
     end)
   end)
 
+  H.check("run_language_pipeline: languages.<ft>.resolvers limits the lsp pass too", function()
+    H.config_sandbox(function(c)
+      local help = require("gopath.resolvers.common.help")
+      local locator = require("gopath.resolvers.lua.symbol_locator")
+      local req = require("gopath.resolvers.lua.require_path")
+      local saved = { help.resolve, locator.via_lsp, req.resolve }
+      local asked = {}
+      help.resolve = function() end
+      locator.via_lsp = function()
+        asked[#asked + 1] = "symbol_locator"
+      end
+      req.resolve = function()
+        asked[#asked + 1] = "require_path"
+      end
+
+      local function ask(resolvers)
+        asked = {}
+        c.setup({ languages = { lua = { enable = true, resolvers = resolvers } } })
+        registry.run_language_pipeline("lua", "lsp")
+        return asked
+      end
+
+      local ok, err = pcall(function()
+        H.same(ask(nil), { "symbol_locator", "require_path" }, "no list: all of them")
+        H.same(ask({ "require_path" }), { "require_path" })
+        H.same(ask({ "symbol_locator" }), { "symbol_locator" })
+        H.same(ask({ "chain" }), {})
+      end)
+      help.resolve, locator.via_lsp, req.resolve = saved[1], saved[2], saved[3]
+      if not ok then error(err, 0) end
+    end)
+  end)
+
   H.check("run_language_pipeline: a custom resolver runs before the built-ins", function()
     H.config_sandbox(function(c)
       local sentinel = { kind = "file", path = "/from/custom", exists = true }
