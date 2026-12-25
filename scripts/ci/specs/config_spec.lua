@@ -175,6 +175,19 @@ return function(H)
     end)
   end)
 
+  H.check(
+    "setup: truncated.similarity_threshold is gone, but an old config does not warn",
+    function()
+      H.config_sandbox(function(c)
+        H.is_nil(c.get().truncated.similarity_threshold, "no default")
+        local notes = H.capture_notify(function()
+          c.setup({ truncated = { similarity_threshold = 75 } })
+        end)
+        H.eq(H.notify_text(notes), "")
+      end)
+    end
+  )
+
   H.check("setup: unknown keys are kept, not dropped", function()
     H.config_sandbox(function(c)
       c.setup({ my_own_flag = "keep me", languages = { haskell = { enable = true } } })

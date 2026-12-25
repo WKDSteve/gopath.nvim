@@ -697,4 +697,18 @@ return function(H)
     H.is_nil(seen.async)
     H.is_nil(seen.probed)
   end)
+
+  H.check("live_search_fallback = false: resolve_sync answers from the index only", function()
+    local root = H.tmpdir()
+    H.write(root .. "/b/only_on_disk.lua", { "" })
+    H.config_sandbox(function(config)
+      config.setup({ truncated = { live_search_fallback = false } })
+      H.with_modules({
+        ["gopath.truncated.cache"] = fake_cache({ ["hit.lua"] = { "/cached/hit.lua" } }),
+      }, function()
+        H.is_nil(TS.resolve_sync("b/only_on_disk.lua", { roots = { root } }))
+        H.eq(TS.resolve_sync("hit.lua", { roots = { root } }).path, "/cached/hit.lua")
+      end)
+    end)
+  end)
 end
