@@ -171,6 +171,12 @@ local function check_lib_nvim()
   -- registers unconditionally, no pcall fallback.
   if require_ok("lib.nvim.bindings.usercmd.composer") then
     ok_s("lib.nvim detected (:Gopath command layer available)")
+    if not require_ok("lib.nvim.fs.foreign_host") then
+      warn_s("lib.nvim has no lib.nvim.fs.foreign_host (lib.nvim too old)", {
+        "Update lib.nvim: it tells a path on another computer from one on this computer. Without it a menu or a "
+          .. "hover looks at no path that is not plainly on this one.",
+      })
+    end
   else
     err_s(
       "lib.nvim not found — :Gopath will fail to register",

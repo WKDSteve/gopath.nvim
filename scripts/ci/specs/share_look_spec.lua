@@ -117,6 +117,9 @@ return function(H)
     "\\\\" .. FAR .. "?\\share\\x.md",
     "//" .. FAR .. ":445/share/x.md",
     "//" .. FAR .. "@80/share/x.md",
+    "file:///%2F" .. FAR .. "/share/x.md",
+    "file:///??/UNC/" .. FAR .. "/share/x.md",
+    "//./C:/../UNC/" .. FAR .. "/share/x.md",
   }) do
     lines[#lines + 1] = path
   end
@@ -403,15 +406,15 @@ return function(H)
     local share = require("gopath.util.share")
     for _, path in ipairs({
       "\\\\?\\C:\\x.md",
-      "//?/c:/x.md",
-      "\\\\.\\C:\\x.md",
-      "\\\\?\\Volume{1-2}\\x.md",
       "file:///home/x.md",
-      "file:///C:/x.md",
+      "file://C:/x.md",
+      "file:////%3F/C:/x.md",
       "/home/x.md",
-      "C:\\\\Users\\\\x.md",
-      "// see x.md",
       "a//b/c.md",
+      -- a comment, whatever lib.nvim says to it
+      "// see x.md",
+      "//\tserver/x.md",
+      "file:// see/x.md",
     }) do
       H.eq(share.is(path), false, path)
     end
@@ -433,5 +436,64 @@ return function(H)
       error("x")
     end)
     H.eq(share.refused("//" .. FAR .. "/x"), false, "nor after a look that failed")
+  end)
+
+  -- the rule itself, with every spelling, is tested in lib.nvim (`TESTS/fs_foreign_host_spec.lua`)
+  H.check(
+    "the rule is the one of lib.nvim; an older one is reported, and a look stays careful",
+    function()
+      local share = require("gopath.util.share")
+      for _, path in ipairs({
+        "file:%5C%5Cserver%5Cx.md",
+        "file:///%3F%3F/UNC/server/x.md",
+        "//?/Volume{1-2}/../UNC/server/x.md",
+        "file://./C:/x.md",
+        "//localhost/c$/x.md",
+        "//wsl.localhost/Distro/x.md",
+      }) do
+        H.eq(share.is(path), true, path)
+      end
+
+      local notes = H.capture_notify(function()
+        H.with_modules({ ["lib.nvim.fs.foreign_host"] = false }, function()
+          local old = require("gopath.util.share")
+          for _, path in ipairs({
+            "//server/x.md",
+            "\\\\server\\x.md",
+            "/\\server/x.md",
+            "/??/UNC/server/x.md",
+            "\\??\\UNC\\server\\x.md",
+            "FILE:///%2Fserver/x.md",
+          }) do
+            H.eq(old.is(path), true, path)
+          end
+          for _, path in ipairs({ "/", "/home/x.md", "C:\\x.md", "a//b/c.md", "", "// see x.md" }) do
+            H.eq(old.is(path), false, path)
+          end
+          vim.wait(20, function()
+            return false
+          end)
+        end, { unload = { "gopath.util.share" } })
+      end)
+      H.eq(#notes, 1, H.notify_text(notes))
+      H.truthy(notes[1].msg:find("lib.nvim is too old", 1, true), notes[1].msg)
+    end
+  )
+
+  H.check("health: a lib.nvim without the rule is a warning", function()
+    local function warned()
+      local out = {}
+      H.with_field(vim.health, "warn", function(msg)
+        out[#out + 1] = msg
+      end, function()
+        H.fresh("gopath.health").check()
+      end)
+      return table.concat(out, "\n"):find("lib.nvim.fs.foreign_host", 1, true) ~= nil
+    end
+    H.eq(warned(), false)
+    H.with_modules({ ["lib.nvim.fs.foreign_host"] = false }, function()
+      H.eq(warned(), true)
+    end)
+    H.fresh("gopath.health")
   end)
 end
