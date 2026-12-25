@@ -311,7 +311,8 @@ Resolution:
     the whole tail; truncated.live_search_fallback = false turns the
     walk off
   - Roots of the walk: bufdir -> cwd -> git root -> stdpath config /
-    data / cache, or tailsearch.roots when set
+    data / cache, or tailsearch.roots when set (what is left out of the
+    automatic ones: |gopath-config-tailsearch|)
   - Single hit: opens directly
   - Multiple hits: a picker if ask_on_ambiguous = true, else shortest
 
@@ -366,8 +367,13 @@ tailsearch = {
     Suffix-based filesystem search.
     roots: explicit string[] overrides the auto-detected set of the
     filesystem walk (the path index has its own, truncated.cache_roots).
-    Auto-detected: the probe walks bufdir, cwd, git root and the config,
-    data and cache folders; the open keymaps walk cwd and those three.
+    Auto-detected, for the probe and the open keymaps alike: bufdir, cwd,
+    git root (of the buffer, else of the cwd) and the config, data and
+    cache folders. Bufdir and git root are left out when they are the home
+    folder or a folder above it, the root of a drive, or on another
+    computer (`//server/share`, a mapped network drive); as cwd or in
+    `roots` such a folder is walked. A root inside another root is walked
+    once, with its own depth.
     limit caps the number of hits.
     ask_on_ambiguous applies to the probe: the open keymaps take the
     shortest hit without asking.
