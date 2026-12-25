@@ -193,8 +193,8 @@ local function open_local(resolved, target, here)
       return
     end
     local short = resolved.full:sub(1, 8)
-    -- The float is put over the editor and replaces nothing; the other targets move the user or their buffer.
-    if target ~= "float" and not here() then
+    -- `web` has returned above: every target left takes the focus.
+    if not here() then
       LOG.info(("commit %s is ready, but not opened in another buffer"):format(short))
       return
     end
@@ -230,6 +230,11 @@ local function resolve_and_open(commit, target, here, again)
       end
       -- missing: offer to fetch it, or to open it on the web, when that is possible
       cr.url_async(res, { dir = commit.dir }, function(url)
+        -- a list takes the focus too: somebody who has gone on is only told
+        if not here() then
+          LOG.info(("commit %s is not in %s"):format(what, vim.fs.basename(res.dir or "?")))
+          return
+        end
         local choices = {}
         if not again then choices[#choices + 1] = "fetch" end
         if url then choices[#choices + 1] = "web" end
@@ -277,21 +282,24 @@ end
 ---Open the commit of `res`.
 ---@param res GopathResult  kind "commit"
 ---@param mode string|nil  a `gopath.open` window mode, or a `GopathCommitTarget`
-function M.open(res, mode)
+---@param here? fun(): boolean  where it was asked, for a caller that has put a list in between; default: here, now
+function M.open(res, mode, here)
   local commit = res and res.commit
   if type(commit) ~= "table" or not commit.sha then return end
   local target = vim.tbl_contains(M.TARGETS, mode) and mode or target_of(mode)
-  resolve_and_open(commit, target, still_here())
+  resolve_and_open(commit, target, here or still_here())
 end
 
 ---Ask where to open the commit of `res`, then open it.
 ---@param res GopathResult  kind "commit"
 function M.ask(res)
   local back = require("gopath.open.place").here()
+  -- Remembered before the list is up: another `vim.ui.select` may call back while its window is still the current one.
+  local here = still_here()
   select(M.TARGETS, "gopath: open commit " .. tostring(res and res.path or "?"), function(t)
     return LABELS[t]
   end, function(choice)
-    if choice and back(choice, tostring(res and res.path or "?")) then M.open(res, choice) end
+    if choice and back(choice, tostring(res and res.path or "?")) then M.open(res, choice, here) end
   end)
 end
 

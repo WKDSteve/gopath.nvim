@@ -127,7 +127,8 @@ Unified command with tab-completion at every level:        *:Gopath*
       Open the commit hash under the cursor (a02ddae or repo@a02ddae) as a
       git show view or as its web page. Default: ask.
       If you have gone to another window or buffer before git has answered,
-      split, vsplit, tab and current open nothing and a message says so.
+      nothing opens and no list comes up: a message says so. The web page
+      of a commit that is here is opened all the same.
 
   :Gopath to-repos-dir
       Rewrite a repos-root path on the current line, or in the visual
