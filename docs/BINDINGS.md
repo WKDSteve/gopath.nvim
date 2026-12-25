@@ -34,6 +34,9 @@ via `require("gopath").setup({ mappings = ..., commands = ... })`. See
 | `<leader>pp` | n | `probe` | Probe path under cursor (suffix search, vsplit) |
 | `<leader>pp` | v | `probe` | Probe selected text (suffix search, vsplit) |
 
+The `git show` view that a commit hash opens also has a buffer-local `q`
+(normal mode, not configurable) that closes it.
+
 Set any config key to `false` to disable that single mapping, or
 `mappings = false` to disable all of them. Values may be a single lhs string
 or a list of lhs strings (`{ "gP", "<leader>gp" }`).
