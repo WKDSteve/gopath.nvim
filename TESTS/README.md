@@ -96,15 +96,13 @@ and restores everything afterwards.
 
 ## No subprocesses, no network
 
-gopath reaches for an external process in exactly four places. Each is cut at a
+gopath reaches for an external process in exactly two places. Each is cut at a
 seam, and what is asserted is the **argv that would have been spawned**:
 
 | Where | Spawns | Seam | Spec |
 | --- | --- | --- | --- |
 | `external/helpers/opener.lua` | `explorer.exe` / `open` / `xdg-open` via `vim.system` | `vim.system`, plus `open` (open.nvim) and `lib.nvim.cross.open_default` in `package.loaded` | `external_spec.lua` |
 | `external/helpers/revealer.lua` | the same three via `vim.fn.jobstart` | `vim.fn.jobstart`, plus `lib.nvim.cross.reveal_in_fm` | `external_spec.lua` |
-| `resolvers/common/tailsearch.lua` | `git -C <dir> rev-parse --show-toplevel` | `vim.system` | `tailsearch_spec.lua` |
-| `truncated/finder.lua` | `fd` / `fdfind` / `rg` | `vim.fn.executable` + `vim.system` | `truncated_spec.lua` |
 
 Two more things are substituted rather than exercised for real:
 
@@ -190,7 +188,7 @@ and the 8 in `headless_tests.lua`.
 | `lsp_columns_spec`, `unsaved_target_spec` | the position of a definition: the encoding of the server, unsaved edits |
 | `linked_folder_spec` | the unsaved text of a file is found when the path leads to its folder through a link, or the file was opened through one |
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
-| `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk and the `fd`/`rg` argv) |
+| `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk) |
 | `lang_resolvers_spec` | `resolvers/common/lang_helper.lua` and all eight language resolvers — python, go, rust, c/cpp, javascript/typescript, csharp, zig, java — each against a real miniature project |
 | `python_imported_name_spec` | `from . import x` and `from pkg import x` with the cursor on `x`: the module x, or the package when x is only a name in it |
 | `common_resolvers_spec` | `resolvers/common/`: the extractor (terminators, boundary expansion, dedup, all three find algorithms), `linepath.lua`, `filetoken.lua`, `env_path.lua`, `help.lua` |
@@ -315,9 +313,8 @@ always overridden by the 7-entry one in `config/DEFAULTS.lua`.
   branch of its own.
 * **`config/DEFAULTS.lua` as a file** — a declarative table; its *shape* is
   asserted in `config_spec` because the rest of the plugin indexes into it.
-* **The actual launching of an external application**, and the actual running
-  of `fd`/`rg`/`git`. What a system opener does with a path is the OS's
-  business; the argv it is handed is gopath's, and that is what is asserted.
+* **The actual launching of an external application.** What a system opener does with a path is the OS's business; the
+  argv it is handed is gopath's, and that is what is asserted.
 * **`truncated/cache.lua`'s periodic refresh callback.** The timer's setup and
   replacement are covered; waiting out a real interval would measure the clock,
   and `needs_refresh` + `build_async` are both driven directly.

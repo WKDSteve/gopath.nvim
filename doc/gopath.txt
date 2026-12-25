@@ -568,7 +568,7 @@ All filetypes (universal):
 
 Verifies:
   - Neovim version (>= 0.11 required)
-  - External tools: fd / fdfind, rg, git
+  - External tools: git
   - Active LSP clients
   - Tree-sitter: a parser for the filetype of the buffer you ran
     :checkhealth gopath from (asked of the built-in vim.treesitter;

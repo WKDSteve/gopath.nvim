@@ -50,35 +50,15 @@ local function check_neovim()
   end
 end
 
----Report presence of `fd`/`fdfind`, `rg` and `git` on `$PATH`.
+---Report presence of `git` on `$PATH`. Nothing else is spawned for a lookup: the file search walks with libuv.
 ---@internal
 local function check_external_tools()
   start_s("External CLI tools")
 
-  if exe("fd") then
-    ok_s("fd found — used by tailsearch + truncated.finder")
-  elseif exe("fdfind") then
-    ok_s("fdfind found — used by tailsearch + truncated.finder")
-  else
-    warn_s(
-      "fd / fdfind not found — tailsearch and truncated.finder fall back to rg",
-      { "Install fd-find (https://github.com/sharkdp/fd) for best search performance" }
-    )
-  end
-
-  if exe("rg") then
-    ok_s("rg (ripgrep) found — used as fallback search tool")
-  else
-    warn_s(
-      "rg not found — without fd AND rg, suffix search and live-search fallback are unavailable",
-      { "Install ripgrep (https://github.com/BurntSushi/ripgrep)" }
-    )
-  end
-
   if exe("git") then
-    ok_s("git found — used for git-root detection in tailsearch roots")
+    ok_s("git found — used for commit hashes under the cursor")
   else
-    warn_s("git not found — git-root detection is skipped in tailsearch roots", { "Install git" })
+    warn_s("git not found — commit hashes under the cursor cannot be opened", { "Install git" })
   end
 end
 
@@ -444,16 +424,12 @@ local function check_config()
     local v = maps[name]
     if v and v ~= false then info_s(string.format("  %-16s %s", name .. " =", vim.inspect(v))) end
   end
-  km("open_here")
-  km("open_split")
-  km("open_vsplit")
-  km("open_tab")
-  km("open_explorer")
-  km("open_filetree")
-  km("copy_location")
-  km("debug")
-  km("probe")
-  km("check")
+  -- Every action the defaults know, so that a new one cannot be missing here.
+  local names = vim.tbl_keys(require("gopath.config.DEFAULTS").mappings)
+  table.sort(names)
+  for _, name in ipairs(names) do
+    km(name)
+  end
 end
 
 ---Report the truncated-path cache backend state (loaded, size, last build).
@@ -552,7 +528,7 @@ function M.check()
   check_languages()
 
   -- gopath.nvim's own docs/install.json via lib.nvim.deps — the same
-  -- fd/rg check_external_tools() already probes, but with their declared
+  -- tool check_external_tools() already probes, but with its declared
   -- `why` and a pointer to `:Lib deps show`. Does nothing if
   -- lib.nvim.deps is unavailable (older lib.nvim).
   local ok_deps, deps_health = pcall(require, "lib.nvim.deps.health")
