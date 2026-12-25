@@ -433,6 +433,35 @@ return function(H)
     end)
   end)
 
+  H.check(
+    "walk: a link into a part of another root that its walk leaves out is followed",
+    function()
+      local base = H.tmpdir()
+      H.mkdir(base .. "/repo/.git")
+      local hit = H.write(base .. "/repo/build/out/hit.lua")
+      local once = H.write(base .. "/repo/lib/once.lua")
+      H.mkdir(base .. "/cwd")
+      for at, target in pairs({
+        ["/cwd/gen"] = "/repo/build/out",
+        ["/cwd/lib"] = "/repo/lib",
+        ["/repo/build/out/up"] = "/repo/build",
+      }) do
+        assert(vim.uv.fs_symlink(base .. target, base .. at, { dir = true, junction = true }))
+      end
+      H.buf({ "" }, { name = H.write(base .. "/repo/src/a.md") })
+      editor({ base = base, cwd = base .. "/cwd" }, function()
+        for tail, file in pairs({ ["hit.lua"] = hit, ["once.lua"] = once }) do
+          local hits, count = find(tail)
+          H.eq(#hits, 1, tail)
+          H.eq(same(assert(vim.uv.fs_realpath(hits[1]))), same(file))
+          H.eq(count[same(base .. "/cwd/lib")], nil, "what the root has read is not read again")
+          H.eq(count[same(base .. "/cwd/gen/up")], nil, "a link up is not followed")
+          each_once(count)
+        end
+      end)
+    end
+  )
+
   H.check("walk: a sibling whose name starts alike is no nested root", function()
     local base = H.tmpdir()
     H.write(base .. "/foo/in/hit.lua")
