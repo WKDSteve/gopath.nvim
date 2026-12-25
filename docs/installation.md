@@ -112,5 +112,6 @@ back to `vim.ui.select` when it is absent.
   opening a PDF offers a chooser (System app / Buffer / Float / Terminal)
   instead of always handing it to the system viewer; see
   `external.pdf` in [configuration.md](./configuration.md)
-- *(optional)* `git` — git-root detection for tailsearch search roots; skipped
-  without it, no other behaviour changes
+- *(optional)* `git` — looks up and opens the commit behind a commit hash
+  under the cursor; without it that lookup fails, everything else works (the
+  git root of the suffix search is found without `git`)
