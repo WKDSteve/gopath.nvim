@@ -295,6 +295,10 @@ root: the walk stops at that root. One that leads into another root is walked at
 the end, if that root has left the folder out (excluded or too deep). A link to the root it was reached from, to a
 folder above that root, or to one that holds the home folder is not followed.
 
+One gap remains: a link into a folder that another root has already read, but
+only down to its depth limit, is not read again, so files deeper than that are
+not found through the link.
+
 See [resolution.md](./resolution.md) for how this fits into the full pipeline.
 
 ---
