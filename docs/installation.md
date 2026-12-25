@@ -18,7 +18,7 @@ snippets, and optional integrations. For a minimal quickstart, see
 | | |
 | --- | --- |
 | Neovim | **0.11+** |
-| [lib.nvim](https://github.com/WKDSteve/lib.nvim) | required — the `:Gopath` command tree, the keymaps, the autocommands and the path helpers |
+| [lib.nvim](https://github.com/WKDSteve/lib.nvim) | required — the `:Gopath` command tree, the keymaps, the autocommands and the path helpers. With one that has no `lib.nvim.fs.foreign_host` yet, a menu or a hover looks at no path that is not plainly on this computer; `:checkhealth gopath` says so |
 
 Optional, each detected at runtime and degrading to nothing when absent:
 

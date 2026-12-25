@@ -45,21 +45,43 @@ function M.waiting(fn)
   return with(false, fn)
 end
 
----Whether `path` is on another computer: `//server/x`, `\\server\x` and mixed separators, `file://server/x`,
----`\\?\UNC\server\x`. Not `\\?\C:\x` and `\\?\Volume{...}\x`; any other device path is one, since it can lead there.
+local MODULE = "lib.nvim.fs.foreign_host"
+
+---@type fun(path: string): string|nil
+local lib_host
+
+---What a lib.nvim without the module leaves: a path that is plainly on this computer is, any other one is not looked at.
+---@param path string
+---@return string|nil
+local function careful(path)
+  local scheme = path:match("^(%a[%w+.-]*):")
+  if scheme then return scheme:lower() == "file" and "" or nil end
+  local rooted = path:find("^[/\\]") and path ~= "/"
+  return rooted and not path:find("^/[^/\\?]") and "" or nil
+end
+
+---Whether `path` is on another computer, by the rule of lib.nvim (`lib.nvim.fs.foreign_host`): `//server/x`,
+---`\\server\x`, `file://server/x`, `\\?\UNC\server\x`, and any device path that can lead there.
+---Slashes with white space behind them are no path but a comment: the texts come from lines of a buffer.
 ---@param path string
 ---@return boolean
 function M.is(path)
-  local p = path:gsub("\\", "/")
-  local file = p:match("^[Ff][Ii][Ll][Ee]:(/.*)$")
-  if file then
-    if file:match("^///[^/]") then return false end -- `file:///home/x`: no host
-    p = file
+  if path:gsub("\\", "/"):gsub("^[Ff][Ii][Ll][Ee]:", ""):find("^//+%s") then return false end
+  if not lib_host then
+    local ok, found = pcall(require, MODULE)
+    lib_host = ok and type(found) == "function" and found or nil
+    if not lib_host then
+      lib_host = careful
+      vim.schedule(function()
+        require("gopath.util.log").warn(
+          ("lib.nvim is too old, it has no %s: until it is updated, a menu or a hover looks at no path that may be on another computer"):format(
+            MODULE
+          )
+        )
+      end)
+    end
   end
-  p = p:gsub("^/%?%?/", "//?/")
-  local device = p:match("^//[?.]/(.*)$")
-  if device then return not (device:match("^%a:") or device:match("^[Vv]olume{")) end
-  return p:match("^//+[^/%s]") ~= nil
+  return lib_host(path) ~= nil
 end
 
 ---Whether `path` must not be touched now: it is on another computer and the caller only looks.
