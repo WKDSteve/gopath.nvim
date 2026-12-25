@@ -112,15 +112,17 @@ end
 ---@type table<string, fun(L:table, cfg:GopathOptions, lang_cfg:GopathLanguageOptions, filetype:string): GopathResult|nil>
 local PIPELINE = {
 
-  lsp = function(L, cfg, _, _)
+  lsp = function(L, cfg, lang_cfg, _)
     local hr = RES.common.help.resolve()
     if hr then return hr end
 
-    if L.symbol_locator then
+    local active = lang_cfg.resolvers
+
+    if has_name(active, "symbol_locator") and L.symbol_locator then
       local r = L.symbol_locator.via_lsp({ timeout_ms = cfg.lsp_timeout_ms })
       if r then return r end
     end
-    if L.require_path then
+    if has_name(active, "require_path") and L.require_path then
       local r = L.require_path.resolve()
       if r then return r end
     end
