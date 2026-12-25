@@ -41,7 +41,7 @@ require("gopath").setup({
   -- labelled with what tells them apart (kind; the finishing day of a finished
   -- one, else the path in the vault). A group symbol `[[group/<name>]]` (cursor
   -- on the name) opens the file explaining the group (tasks.nvim resolves it).
-  -- Picked by gF, `:Gopath open` and the context menu's Open and Reveal. `tasks = false`
+  -- Picked by gP, `:Gopath open` and the context menu's Open and Reveal. `tasks = false`
   -- turns it off like `enable = false`.
   tasks = {
     enable = true,
@@ -175,15 +175,15 @@ require("gopath").setup({
   -- Truncated path cache ("..." prefix paths) — see docs/cache.md
   truncated = {
     enable                 = true,
-    use_cache              = true,
+    use_cache              = true,  -- periodic background refresh of the cache
     cache_refresh_interval = 600,   -- seconds between auto-refreshes
     -- How long the per-runtimepath-entry name index stays valid, in ms. Only
     -- a brand-new top-level entry can be hidden by a stale index; lower this
     -- if you install plugins while Neovim is running.
     rtp_index_ttl_ms = 30000,
     max_cache_age          = 3600,  -- seconds before cache is considered stale
-    live_search_fallback   = true,
-    similarity_threshold   = 75,
+    live_search_fallback   = true,  -- accepted, but not read at present
+    similarity_threshold   = 75,    -- accepted, but not read at present
     cache_roots            = nil,   -- nil = auto-detect (cwd, stdpaths, git root)
     -- Auto-detect leaves the home folder (and a drive, C:\Users) out: a session started there indexed the whole
     -- profile. true takes it as a root again.
@@ -210,6 +210,7 @@ require("gopath").setup({
     copy_location = "gY",
     debug         = "g?",
     check         = "gC",
+    ask_commit    = "<leader>pc",  -- open the commit hash under the cursor, asking where
     probe         = "<leader>pp",  -- n + v mode
   },
 

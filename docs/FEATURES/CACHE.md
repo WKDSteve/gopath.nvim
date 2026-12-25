@@ -75,7 +75,7 @@ deleted, so abandoned working directories do not pile up.
 
 A `state.building` guard prevents concurrent builds.
 
-- **Config:** `opts.truncated.use_cache` (default `true`),
+- **Config:** `opts.truncated.use_cache` (default `true`, the periodic refresh),
   `opts.truncated.cache_refresh_interval` (default `600`),
   `opts.truncated.max_cache_age` (default `3600`),
   `opts.truncated.auto_rebuild_on_save` (default `false`),
@@ -89,13 +89,14 @@ message, runs an async libuv walk with early-exit once enough matches are
 found, and opens the buffer once found or reports no match.
 
 - **Module:** `truncated/finder.lua`
-- **Config:** `opts.truncated.live_search_fallback` (default `true`)
+- **Config:** none; `opts.truncated.live_search_fallback` is accepted but not
+  read at present
 
 ## `BufWritePost` cache invalidation
 
 A lightweight autocommand (always on, separate from the heavier
 `auto_rebuild_on_save` rebuild) drops the directory-listing caches that
-back non-truncated path lookups (`gF` etc.) whenever a buffer is written,
+back non-truncated path lookups (`gP` etc.) whenever a buffer is written,
 since a save is the usual way a new file appears mid-session.
 
 - **Module:** `bindings/autocmds.lua`, `util/path.lua`

@@ -88,7 +88,7 @@ tab-completion works at every level. `cache *` subcommands only appear when
 
 | Subcommand | Args | Action |
 | --- | --- | --- |
-| `open` | `[edit\|split\|vsplit\|tab\|explorer]` | Resolve and open (`explorer` reveals in the file manager instead) |
+| `open` | `[edit\|split\|vsplit\|tab\|explorer\|filetree]` | Resolve and open (`explorer`/`filetree` reveal in the file manager or filetree.nvim instead) |
 | `copy` | — | Copy `path:line:col` to clipboard |
 | `debug` | — | Print resolution chain to `:messages` |
 | `probe` | `[edit\|split\|vsplit\|explorer\|filetree]` | Probe path under cursor / selection (partial or whole; `explorer`/`filetree` reveal instead of opening) |
@@ -145,7 +145,7 @@ Five autocommands. The first three are registered from `lua/gopath/bindings/auto
 The second is disabled by default (`auto_rebuild_on_save = false`).
 
 The first is always on and deliberately cheap — it only clears three variables.
-`gopath.util.path` caches a directory listing per search root so that `gF` does
+`gopath.util.path` caches a directory listing per search root so that `gP` does
 not stat the filesystem on every keypress; writing a buffer is the usual way a
 new file appears mid-session, so a write invalidates those listings. Files
 created by gopath's own create-on-missing invalidate directly from

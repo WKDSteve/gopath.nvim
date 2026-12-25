@@ -58,7 +58,7 @@ Resolvers that don't depend on the buffer's filetype, always active
 regardless of `opts.languages`:
 
 - File paths — relative, absolute, with `:line:col`, `(line)`, `+line`
-- URLs → `vim.ui.open` / system browser
+- URLs → the browser, through the external opener
 - `:help` tags — `vim.api.*`, `vim.fn.*`, `vim.loop`, etc.
 - `$ENV_VAR/path/file.md`, `${VAR}\rest\of\path.txt`
 - Whole-line stacktrace extraction (see [Navigation](NAVIGATION.md))

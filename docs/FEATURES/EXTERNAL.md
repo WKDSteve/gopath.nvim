@@ -14,7 +14,7 @@ replace it).
 ## URLs
 
 A URL under the cursor is opened in the browser instead of being turned into a
-file path. This is what makes `gP` (and any keymap bound to it, e.g. `gF` or
+file path. This is what makes `gP` (and any keymap bound to it, e.g.
 `<2-LeftMouse>`) work on links in `:messages`, notification buffers, comments,
 markdown docs and terminal output.
 
@@ -34,7 +34,7 @@ Scheme-less targets are normalized (`www.google.com` → `https://www.google.com
 `git@github.com:foo/bar.git` → `https://github.com/foo/bar`).
 
 Results carry `kind = "url"` and `exists = true`, so they never enter the
-create-on-missing flow — this is the fix for `gF` on a link offering to create
+create-on-missing flow — this is the fix for `gP` on a link offering to create
 `<cwd>/https:/example.com/...`.
 
 - **Module:** `resolvers/common/url.lua`, `util/url.lua`
