@@ -188,7 +188,7 @@ and the 8 in `headless_tests.lua`.
 | `goto_live_search_spec` | gF on a relative path that is not beside the buffer: the live search with real files, names with a blank or a `$`, the line, the offer to create |
 | `late_search_spec`, `commit_late_spec` | a late answer of the search or of git does not take over another buffer |
 | `lsp_columns_spec`, `unsaved_target_spec` | the position of a definition: the encoding of the server, unsaved edits |
-| `linked_folder_spec` | the unsaved text of a file is found when the path leads to its folder through a link |
+| `linked_folder_spec` | the unsaved text of a file is found when the path leads to its folder through a link, or the file was opened through one |
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
 | `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk and the `fd`/`rg` argv) |
 | `lang_resolvers_spec` | `resolvers/common/lang_helper.lua` and all eight language resolvers — python, go, rust, c/cpp, javascript/typescript, csharp, zig, java — each against a real miniature project |

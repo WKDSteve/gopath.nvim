@@ -5,11 +5,14 @@
 --- lands.
 
 local SHARE = require("gopath.util.share")
+local entry_key = require("lib.nvim.fs.entry_key")
+local literal = require("lib.nvim.fs.literal")
+local same_path = require("lib.nvim.fs.same_path")
 
 local M = {}
 
----Neovim resolves the folder of a buffer's name, and `path` may lead there through a link. It is only resolved for a
----loaded buffer whose file has the same name, and not on another computer.
+---Either name can lead through a link: Neovim resolves the folder of a buffer's name, except on Windows. The two are
+---resolved only for a loaded buffer whose file has the same name, and not on another computer.
 ---@param path string
 ---@return integer|nil bufnr  the loaded buffer of exactly this file
 local function loaded(path)
@@ -20,12 +23,18 @@ local function loaded(path)
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
       local name = vim.api.nvim_buf_get_name(buf):gsub("\\", "/")
       if name == path then return buf end
-      if tail ~= "" and name:match("[^/]*$") == tail then namesakes[name] = buf end
+      if tail ~= "" and same_path(name:match("[^/]*$"), tail) then
+        namesakes[#namesakes + 1] = { buf = buf, name = name }
+      end
     end
   end
-  if next(namesakes) == nil or SHARE.is(path) then return nil end
-  local real = vim.uv.fs_realpath(path:sub(1, #path - #tail))
-  return real and namesakes[real:gsub("\\", "/"):gsub("/$", "") .. "/" .. tail]
+  if #namesakes == 0 or SHARE.is(path) then return nil end
+  local folders = {}
+  local key = entry_key(literal.absolute(path), folders)
+  for _, other in ipairs(namesakes) do
+    if same_path(entry_key(other.name, folders), key) then return other.buf end
+  end
+  return nil
 end
 
 ---@param path string
