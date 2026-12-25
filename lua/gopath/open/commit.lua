@@ -67,7 +67,8 @@ local function select(items, title, format_item, on_choice)
 end
 
 ---A check for the answer of git: is the user still in the window and buffer they asked from? What replaces the buffer
----of the current window must not replace another one.
+---of the current window must not replace another one, and a split, vsplit or tab takes the focus from wherever the user
+---has gone since.
 ---@return fun(): boolean
 local function still_here()
   local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
@@ -192,7 +193,8 @@ local function open_local(resolved, target, here)
       return
     end
     local short = resolved.full:sub(1, 8)
-    if target == "current" and not here() then
+    -- The float is put over the editor and replaces nothing; the other targets move the user or their buffer.
+    if target ~= "float" and not here() then
       LOG.info(("commit %s is ready, but not opened in another buffer"):format(short))
       return
     end
@@ -302,7 +304,6 @@ function M.open_file(res, mode)
   if type(cf) ~= "table" then return end
   local git = require("lib.nvim.git")
   local here = still_here()
-  local splits = mode == "window" or mode == "vsplit" or mode == "tab"
   git.run_async(
     { "show", "--no-color", cf.rev .. ":" .. cf.relpath },
     { dir = cf.dir, no_lazy_fetch = true, timeout_ms = 10000 },
@@ -317,7 +318,7 @@ function M.open_file(res, mode)
         )
         return
       end
-      if not splits and not here() then
+      if not here() then
         LOG.info(("%s is ready, but not opened in another buffer"):format(cf.relpath))
         return
       end
