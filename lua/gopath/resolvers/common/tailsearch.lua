@@ -430,6 +430,7 @@ end
 -- ── Sync resolution (pipeline) ───────────────────────────────────────────────
 
 ---Resolve `tail` without UI. Best-match is returned; ambiguous matches pick shortest.
+---A cache miss walks the roots, unless `truncated.live_search_fallback` is false.
 ---@param tail string  already sanitized path tail
 ---@param opts { roots?: string[], max_components?: integer, limit?: integer, line?: integer, col?: integer }
 ---@return table|nil  GopathResult
@@ -447,6 +448,7 @@ function M.resolve_sync(tail, opts)
   if #cached > 0 then
     return make_result(M.pick_best(cached), #cached == 1 and 0.85 or 0.72, rng)
   end
+  if not live_search_enabled() then return nil end
 
   local candidates = M.suffix_candidates(tail, max_comp)
   local all = {}
