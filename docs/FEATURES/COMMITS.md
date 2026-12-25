@@ -31,6 +31,12 @@ The view is a scratch buffer: `filetype=git`, read-only, wiped when hidden;
 `g|`, `g\` and `g}` always use split, vsplit and tab. `<leader>pc`
 (`:Gopath commit`) asks where.
 
+git is asked without blocking the editor. When its answer arrives and you have
+gone to another window, the window shows another buffer or it is closed,
+`split`, `vsplit`, `tab` and `current` open nothing and a message says so; ask
+again from where you want it. The same holds for a file read from a commit. A
+float is shown all the same.
+
 ## Which repository
 
 `repo@hash` looks for `<root>/<repo>` in `$REPOS_DIR` and `$REPOS_DIR/repos`,
