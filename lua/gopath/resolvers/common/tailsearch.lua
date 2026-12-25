@@ -29,16 +29,6 @@ local function normalize(p)
   return (ok and r) or p
 end
 
----Return true when `p` exists and is a directory.
----@internal
----@param p any
----@return boolean
-local function is_dir(p)
-  if type(p) ~= "string" or p == "" then return false end
-  local st = uv.fs_stat(p)
-  return st ~= nil and st.type == "directory"
-end
-
 ---Join two path segments, preferring `vim.fs.joinpath` when available.
 ---@internal
 ---@param a string
@@ -47,26 +37,6 @@ end
 local function join(a, b)
   if vim.fs.joinpath then return vim.fs.joinpath(a, b) end
   return a:gsub("/+$", "") .. "/" .. b:gsub("^/+", "")
-end
-
----Resolve the git repository root for `dir` by walking up for a `.git`
----marker (`lib.nvim.fs.find_root`), NOT by shelling out to `git rev-parse`.
----
----The old call was a synchronous subprocess spawn on the main loop, up to
----twice per `guess_roots()`, with no timeout -- a stalled git (network
----drive, lock contention) froze Neovim with no way out. `truncated/cache.lua`
----made the same swap first, for the same reason; see its comment there.
----@internal
----@param dir string
----@return string|nil
-local function git_root(dir)
-  if not is_dir(dir) then return nil end
-  local ok, find_root = pcall(require, "lib.nvim.fs.find_root")
-  if not ok then return nil end
-  local ok_find, root = pcall(function()
-    return find_root({ markers = { ".git" } }).find(dir)
-  end)
-  return (ok_find and root) or nil
 end
 
 ---Return true when `abs` ends with `tail` on a path-separator boundary.
@@ -94,37 +64,12 @@ end
 
 -- ── Public utilities ─────────────────────────────────────────────────────────
 
----Collect sensible search roots in priority order.
+---The roots of the live search in priority order (`gopath.truncated.roots`):
 ---bufdir → cwd → git root → stdpath config/data/cache → extra
 ---@param extra string[]|nil  additional roots from config
 ---@return string[]
 function M.guess_roots(extra)
-  local seen, out = {}, {}
-  local function add(p)
-    if type(p) ~= "string" or p == "" then return end
-    local k = normalize(p)
-    if not seen[k] and is_dir(p) then
-      seen[k] = true
-      out[#out + 1] = p
-    end
-  end
-
-  local cwd = (uv.cwd and uv.cwd()) or vim.fn.getcwd()
-  local bufname = vim.api.nvim_buf_get_name(0)
-  if bufname and bufname ~= "" then add(vim.fs.dirname(bufname)) end
-  add(cwd)
-  local g = (bufname ~= "" and git_root(vim.fs.dirname(bufname))) or git_root(cwd)
-  if g then add(g) end
-  for _, sp in ipairs({ "config", "data", "cache" }) do
-    local p = vim.fn.stdpath(sp)
-    if type(p) == "string" then add(p) end
-  end
-  if extra then
-    for _, p in ipairs(extra) do
-      add(p)
-    end
-  end
-  return out
+  return require("gopath.truncated.roots").auto(0, extra)
 end
 
 ---Build suffix candidates from `tail`, longest-first.
@@ -516,7 +461,8 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
     end
     if on_live_start then on_live_start() end
 
-    finder.find_async(tail, { roots = opts.roots, limit = opts.limit or 100 }, function(hits)
+    local search = { roots = opts.roots, limit = opts.limit or 100, bufnr = bufnr }
+    finder.find_async(tail, search, function(hits)
       if not hits or #hits == 0 then
         on_done(nil)
         return
@@ -645,7 +591,7 @@ function M.probe(raw, opts, on_done)
         return not vim.list_contains(cut, suffix)
       end, M.suffix_candidates(whole, max_comp))
     or {}
-  ---The live search: the whole name, then the cut one.
+  ---The live search: the whole name, else the cut one, both in one walk.
   local function live()
     if not live_search_enabled() then return finish({}, 0.85) end
     local ok, finder = pcall(require, "gopath.truncated.finder")
@@ -653,14 +599,8 @@ function M.probe(raw, opts, on_done)
       on_done(nil)
       return
     end
-    local search = { roots = roots, limit = limit }
+    local search = { roots = roots, limit = limit, bufnr = bufnr, fallback = whole and tail or nil }
     finder.find_async(whole or tail, search, function(hits)
-      if whole and #(hits or {}) == 0 then
-        finder.find_async(tail, search, function(cut_hits)
-          finish(cut_hits or {}, 0.85, true)
-        end)
-        return
-      end
       finish(hits or {}, 0.85, true)
     end)
   end

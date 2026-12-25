@@ -30,7 +30,7 @@ require("gopath").setup({
     enable           = true,
     max_components   = 6,       -- number of trailing path segments to try
     ask_on_ambiguous = true,    -- show vim.ui.select when multiple matches
-    roots            = nil,     -- nil = auto: bufdir→cwd→git root→stdpaths
+    roots            = nil,     -- nil = auto: bufdir→cwd→git root→stdpaths (docs/cache.md, "Live fallback search")
     limit            = 100,     -- max files returned per root
   },
 

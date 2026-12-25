@@ -40,7 +40,8 @@ the path, e.g. a log message.
 Resolves partial, truncated, and relative paths — the kind produced by log
 output or stack traces — by matching path tails against multiple search
 roots (buffer dir → cwd → git root → stdpath config/data/cache), backed by
-the [filesystem cache](CACHE.md).
+the [filesystem cache](CACHE.md). Which folders are never taken as buffer dir
+or git root: [cache.md](../cache.md#roots-of-the-walk).
 
 ```
 ...nvim-data/lazy/gopath.nvim/lua/gopath/init.lua:42

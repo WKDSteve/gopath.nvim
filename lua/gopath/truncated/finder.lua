@@ -67,28 +67,20 @@ local function walk_settings()
   return excluded, max_depth
 end
 
----Default roots when none are supplied: cwd + nvim config/data/cache.
----@internal
----@return string[]
-local function default_roots()
-  local cwd = (uv.cwd and uv.cwd()) or vim.fn.getcwd()
-  local roots = {}
-  if cwd and cwd ~= "" then roots[#roots + 1] = cwd end
-  for _, sp in ipairs({ "config", "data", "cache" }) do
-    local p = vim.fn.stdpath(sp)
-    if type(p) == "string" and p ~= "" then roots[#roots + 1] = p end
-  end
-  return roots
-end
-
 -- ── Async live search (non-blocking) ─────────────────────────────────────────
 
 ---Walks `roots` with bounded concurrency via
 ---libuv `fs_scandir` (no external tool required) and collects files whose path
 ---ends with `tail`. Stops early once `limit` matches are found. A linked file counts as a file; a linked folder is
 ---walked when it leads out of the roots (dotfiles), once, and never when it holds a root or the home folder.
+---
+---No folder is read twice. A root inside another root is where the outer walk stops, not a root to drop: its own walk
+---starts at depth 0 there, so it reaches deeper, and an excluded folder on the way to it does not matter.
+---
+---`opts.fallback` is a second tail, looked for in the same walk: its matches are the answer when `tail` has none.
+---`opts.bufnr` is the buffer whose folder is a root when `opts.roots` names none (default: the current one).
 ---@param tail string  cleaned tail (no :line:col, normalized slashes)
----@param opts table|nil  { roots?: string[], limit?: integer, max_concurrency?: integer }
+---@param opts { roots?: string[], limit?: integer, max_concurrency?: integer, fallback?: string, bufnr?: integer }|nil
 ---@param on_done fun(matches: string[])  called once with all matches (may be async)
 function M.find_async(tail, opts, on_done)
   if not tail or tail == "" then
@@ -98,53 +90,64 @@ function M.find_async(tail, opts, on_done)
   opts = opts or {}
 
   local roots = opts.roots
-  if not roots or #roots == 0 then roots = default_roots() end
+  if not roots or #roots == 0 then roots = require("gopath.truncated.roots").auto(opts.bufnr) end
 
   local limit = opts.limit or 100
   local concurrency = opts.max_concurrency or 16
   local excluded, max_depth = walk_settings()
 
-  local queue = {} -- pending { dir, depth }
+  local queue = {} -- pending { dir, key, depth }
+  local is_root = {} -- the roots, by real path
   local walked = {} -- real paths of the roots and of the linked folders that were followed
   local seen = {} -- de-dupe matches
   local results = {}
+  local second = {} -- matches of `opts.fallback`
   local active = 0
   local qhead = 1
   local done = false
 
   -- one spelling to compare real paths: Windows answers with backslashes and folds case
   local windows = vim.fn.has("win32") == 1
+  ---@param p string
+  ---@return string
+  local function spelled(p)
+    p = p:gsub("\\", windows and "/" or "\\"):gsub("/+$", "")
+    return windows and p:lower() or p
+  end
   ---@param p string|nil
   ---@return string|nil
   local function real_path(p)
     local real = p and uv.fs_realpath(p)
-    if not real then return nil end
-    real = real:gsub("\\", windows and "/" or "\\"):gsub("/+$", "")
-    return windows and real:lower() or real
+    return real and spelled(real)
   end
 
   for i = 1, #roots do
     if type(roots[i]) == "string" and roots[i] ~= "" then
-      queue[#queue + 1] = { dir = roots[i], depth = 0 }
-      walked[#walked + 1] = real_path(roots[i])
+      -- a root without a real path is not there, or its file system cannot tell: then its own spelling counts
+      local key = real_path(roots[i]) or spelled(roots[i])
+      if not is_root[key] then
+        is_root[key] = true
+        queue[#queue + 1] = { dir = roots[i], key = key, depth = 0 }
+        walked[#walked + 1] = key
+      end
     end
   end
   local home = real_path(uv.os_homedir()) or ""
 
-  ---@param dir string
-  ---@return boolean
+  ---@param dir string  a linked folder
+  ---@return string|nil real  its real path when it is to be walked
   local function follow(dir)
     local real = real_path(dir)
-    if not real then return false end
+    if not real then return nil end
     for _, w in ipairs(walked) do
       if real == w or vim.startswith(real, w .. "/") or vim.startswith(w, real .. "/") then
-        return false
+        return nil
       end
     end
     -- the home folder or what holds it, the root of the disk included
-    if real == home or vim.startswith(home .. "/", real .. "/") then return false end
+    if real == home or vim.startswith(home .. "/", real .. "/") then return nil end
     walked[#walked + 1] = real
-    return true
+    return real
   end
 
   ---Signal completion exactly once, handing control back to the main loop.
@@ -155,7 +158,7 @@ function M.find_async(tail, opts, on_done)
     -- Always hand control back on the main loop: callers touch vim.* APIs
     -- (vim.bo, vim.cmd, …) that are unsafe in a libuv fast-event context.
     vim.schedule(function()
-      on_done(results)
+      on_done(#results > 0 and results or second)
     end)
   end
 
@@ -163,7 +166,7 @@ function M.find_async(tail, opts, on_done)
 
   ---Scan one directory; push child dirs back onto the queue, collect matches.
   ---@internal
-  ---@param item { dir:string, depth:integer }
+  ---@param item { dir:string, key:string, depth:integer }
   local function scan_one(item)
     uv.fs_scandir(item.dir, function(err, handle)
       if done then return end
@@ -190,14 +193,24 @@ function M.find_async(tail, opts, on_done)
               finish()
               return
             end
+          elseif
+            opts.fallback
+            and #second < limit
+            and not seen[norm]
+            and path_ends_with(norm, opts.fallback)
+          then
+            seen[norm] = true
+            second[#second + 1] = norm
           end
-        elseif
-          typ == "directory"
-          and not excluded[name]
-          and item.depth < max_depth
-          and (not linked or follow(full))
-        then
-          queue[#queue + 1] = { dir = full, depth = item.depth + 1 }
+        elseif typ == "directory" and not excluded[name] and item.depth < max_depth then
+          local key ---@type string|nil
+          if linked then
+            key = follow(full)
+          else
+            key = item.key .. "/" .. spelled(name)
+            if is_root[key] then key = nil end
+          end
+          if key then queue[#queue + 1] = { dir = full, key = key, depth = item.depth + 1 } end
         end
       end
 

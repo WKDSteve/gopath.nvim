@@ -48,7 +48,7 @@ false` in the plugin spec is required**, not optional — see
 3. Ensure Neovim ≥ 0.11
 
 ### Path not found
-- Try `<leader>pp` (probe) — uses suffix search across more roots
+- Try `<leader>pp` (probe) — also tries shorter ends of the path and asks when several files match
 - Run `:Gopath probe` to see if tailsearch finds it
 - Add an explicit root: `:Gopath cache add-root <dir>`
 

@@ -268,6 +268,28 @@ than `max_depth`), or none of the files it names is on disk any more, resolution
 `truncated.live_search_fallback = false` turns this search off: only the cache
 answers, and a miss is reported as no match.
 
+### Roots of the walk
+
+`tailsearch.roots` names them. Without it the open keymaps and the probe walk
+the same folders (`truncated/roots.lua`), which are not those of the index:
+
+| Root | Left out when |
+|------|---------------|
+| Folder of the buffer | it is the home folder or a folder above it, the root of a drive, or on another computer |
+| Working directory | never |
+| Git root of the buffer, else of the working directory | as for the folder of the buffer |
+| Neovim's config, data and cache folders | never |
+
+"On another computer" is `//server/share` in any spelling and, on Windows, a
+drive letter that stands for a share. The text of the path and the type of the
+drive tell it, so a share that is gone is not waited for. A network file system
+mounted into the tree on Linux or macOS looks like any other folder.
+
+No folder is read twice. Where a root lies inside another one, the outer walk
+stops there and the inner root gets a walk of its own: it goes `max_depth + 2`
+folders down from the inner root, and an excluded folder above that root does
+not matter. So nesting never costs a hit.
+
 See [resolution.md](./resolution.md) for how this fits into the full pipeline.
 
 ---
