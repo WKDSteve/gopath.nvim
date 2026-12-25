@@ -25,8 +25,9 @@ return {
       for _, name in ipairs({ "TMUX", "DISPLAY", "WAYLAND_DISPLAY", "SSH_TTY" }) do
         vim.env[name] = nil
       end
-      -- Neovim looks for its provider again, in this environment
-      vim.g.clipboard = nil
+      -- Neovim looks for its provider again, in this environment. On macOS it takes pbcopy without a look at the PATH,
+      -- so has("clipboard") stays 1 there; a name it does not know leaves it without a provider.
+      vim.g.clipboard = vim.fn.has("mac") == 1 and "none" or nil
       vim.g.termfeatures = { osc52 = false }
       vim.g.loaded_clipboard_provider = nil
       vim.cmd("runtime autoload/provider/clipboard.vim")
