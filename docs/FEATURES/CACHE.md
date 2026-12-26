@@ -35,7 +35,9 @@ filesystem live.
 Given a truncated tail like `lua/config/neotree/open/win.lua`, tries
 progressively shorter suffix candidates (longest first, up to
 `max_components`) against the indexed paths, using an exact-suffix match
-or a sequential (not necessarily contiguous) segment match. A leading
+or a sequential (not necessarily contiguous) segment match. A candidate
+begins at the start of a name (`a.md` is not the end of `Russia.md`); only a path
+cut off at its left (`…ssia.md`) may begin inside one. A leading
 partial segment like the `...a` of `...a/AppData` is left behind by the
 shorter candidates. The longest candidate that produces any hit wins;
 several hits are decided by the shortest absolute path. Only the probe

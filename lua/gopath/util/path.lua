@@ -123,6 +123,18 @@ function M.blank_signs(line)
   return (line:gsub("\226[\128-\191][\128-\191]", "   "):gsub("\194[\160-\191]", "  "))
 end
 
+---Whether `text` shows the path `tail` cut off at its left: an ellipsis (`…`, `...`) stands right before it, so its
+---first name may be the end of a longer one (`…ssia/a.md` for `Russia/a.md`). With a separator in between
+---(`.../a.md`, `../a.md`) the name is whole.
+---@param text string|nil The text `tail` was read from, a token or its line
+---@param tail string
+---@return boolean
+function M.cut_before(text, tail)
+  if type(text) ~= "string" or type(tail) ~= "string" or tail == "" or tail:find("^[/\\]") then return false end
+  text = text:gsub("\226\128\166", "..."):gsub("[/\\]+", "/")
+  return text:find("..." .. tail:gsub("[/\\]+", "/"), 1, true) ~= nil
+end
+
 ---The type of a `fs_scandir` entry with a link followed: "file" or "directory" for what it points at. Also for a file
 ---system that does not report types. Safe in a libuv callback.
 ---@param full string

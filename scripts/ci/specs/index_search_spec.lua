@@ -1,7 +1,8 @@
 -- scripts/ci/specs/index_search_spec.lua
 -- A lookup in the path index (`search_first` of gopath.truncated.cache) asks for up to six ends of a path. One after the
 -- other, each took 165 ms at 300,000 paths when it found nothing, and the editor waited. Now it is one pass, and the
--- commands do it in pieces. What is found must not change: the old way is kept here to compare with.
+-- commands do it in pieces. What is found must not change: the old way is kept here to compare with (with one rule since: an end of a path
+-- begins at a separator, index_boundary_spec.lua).
 
 ---@param H table
 return function(H)
@@ -37,7 +38,6 @@ return function(H)
     local tail_parts = vim.split(normalized_tail, "/", { trimempty = true })
     local tail_len = #normalized_tail
     local last_part = (#tail_parts > 1) and tail_parts[#tail_parts] or nil
-    local whole_name = not normalized_tail:find("[/.]")
     local matches = {}
     local other_case, exact = {}, false
     local raw_tail = tail:gsub("\\", "/")
@@ -46,7 +46,7 @@ return function(H)
       if
         #normalized_path >= tail_len
         and normalized_path:sub(-tail_len) == normalized_tail
-        and (not whole_name or normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/")
+        and (normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/" or normalized_tail:sub(1, 1) == "/")
       then
         matches[#matches + 1] = paths[i]
         if paths[i]:gsub("\\", "/"):sub(-tail_len) == raw_tail then

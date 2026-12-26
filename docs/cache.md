@@ -237,7 +237,13 @@ precomputed once per index in `state.norm`, not derived per lookup):
 
 1. **Exact tail (suffix) match** — the indexed path *ends with* the candidate
    (a plain `sub`/compare, not a pattern match: the candidate is a literal, so
-   the pattern engine bought nothing and cost ~3× on the hot path).
+   the pattern engine bought nothing and cost ~3× on the hot path). The end
+   begins at the start of a name: `a.md` does not match `Russia.md`, and
+   `ta/x.lua` does not match `Data/x.lua`. The one exception is a path the
+   text shows cut off at its left, with `…` or `...` right before the name
+   (`…ssia.md`, `...ta/x.lua`): its whole tail may begin inside a name. A
+   shorter candidate never does, and with a separator in between (`.../a.md`)
+   the name is whole.
    This is what reconstructs the absolute left part: the full hit
    `C:/Users/me/AppData/Local/nvim/lua/config/.../win.lua` ends with
    `lua/config/.../win.lua`, so the missing `C:/Users/me/AppData/Local/nvim`

@@ -199,25 +199,32 @@ local function goto_result(res, err, kind, seq)
   if not res or res.source == "builtin-fallback" then
     written = require("gopath.resolvers.common.filetoken").written()
   end
+  -- a `…` or `...` in front of a path: its first name may be cut, `…ssia.md`
+  local U = require("gopath.util.path")
+  local text = vim.api.nvim_get_current_line()
   for _, name in ipairs(written or {}) do
     local tail = TS.written_tail(name.path)
     if tail ~= "" then
-      tails[#tails + 1] = { path = tail, line = name.line, col = name.col, literal = name.literal }
+      local cut = U.cut_before(name.path, tail) or U.cut_before(text, tail)
+      tails[#tails + 1] =
+        { path = tail, line = name.line, col = name.col, literal = name.literal, cut = cut }
     end
   end
   if #tails == 0 then
-    local tail, line, col
+    local tail, line, col, cut
     if res and res.path and res.path ~= "" then
       tail = TS.sanitize(res.path)
+      cut = U.cut_before(res.path, tail) or U.cut_before(text, tail)
       line = res.range and res.range.line
       col = res.range and res.range.col
     else
       local cfile = vim.fn.expand("<cfile>")
       if type(cfile) == "string" and cfile ~= "" then
         tail, line, col = TS.sanitize(cfile)
+        cut = U.cut_before(cfile, tail) or U.cut_before(text, tail)
       end
     end
-    if tail and tail ~= "" then tails[1] = { path = tail, line = line, col = col } end
+    if tail and tail ~= "" then tails[1] = { path = tail, line = line, col = col, cut = cut } end
   end
 
   if #tails == 0 then
@@ -256,6 +263,7 @@ local function goto_result(res, err, kind, seq)
       line = tail.line,
       col = tail.col,
       literal = tail.literal,
+      cut = tail.cut,
     }, function(found)
       if not found and tails[i + 1] and seq == search_seq then return search(i + 1) end
       answer(found)
@@ -499,6 +507,7 @@ function M.probe_selection(opts)
   local back = PLACE.for_result()
 
   TS.probe(raw, {
+    text = vim.api.nvim_get_current_line(),
     roots = opts.roots or ts_cfg.roots,
     max_components = opts.max_components or ts_cfg.max_components or 6,
     limit = ts_cfg.limit or 100,

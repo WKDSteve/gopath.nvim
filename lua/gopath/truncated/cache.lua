@@ -1000,6 +1000,7 @@ local SPLIT_COST = 20
 ---@field raw string With the case it was asked in
 ---@field parts string[]
 ---@field whole_name boolean One bare word is a whole name: `a` is not the end of `.testing.lua`
+---@field cut boolean Cut off at its left in the text: it may begin inside a name, else only at a `/`
 ---@field matches string[]
 ---@field other_case table<integer, true> The indexes in `matches` of a tail match that differs in case only
 ---@field exact boolean
@@ -1014,8 +1015,9 @@ local SPLIT_COST = 20
 ---@field at integer The next path to look at
 
 ---@param tails string[]
+---@param cut string|nil The one of `tails` that may begin inside a name
 ---@return Gopath.Lookup
-local function new_lookup(tails)
+local function new_lookup(tails, cut)
   -- Self-heal if the mirror ever drifts out of sync with `paths`.
   if #state.norm ~= #state.paths then reindex() end
 
@@ -1028,6 +1030,7 @@ local function new_lookup(tails)
       raw = raw:gsub("\\", "/"),
       parts = parts,
       whole_name = not tail:find("[/.]"),
+      cut = raw == cut,
       matches = {},
       other_case = {},
       exact = false,
@@ -1052,11 +1055,16 @@ end
 ---@return boolean
 local function match(query, path, norm, split)
   local tail, len = query.tail, #query.tail
-  -- Strategy 1: the path ends with the tail
+  -- Strategy 1: the path ends with the tail, from the start of a name on: `a.md` is not the end of `Russia.md`
   if
     #norm >= len
     and norm:sub(-len) == tail
-    and (not query.whole_name or norm:sub(-len - 1, -len - 1) == "/")
+    and (
+      (query.cut and not query.whole_name)
+      or #norm == len
+      or norm:sub(-len - 1, -len - 1) == "/"
+      or tail:sub(1, 1) == "/"
+    )
   then
     local n = #query.matches + 1
     query.matches[n] = path
@@ -1145,6 +1153,7 @@ end
 ---@class Gopath.LookupLeft
 ---@field key string
 ---@field tails string[]
+---@field cut string|nil
 ---@field lookup Gopath.Lookup|nil Where it stopped; nil when the index is not in memory
 
 ---A running `deferred`.
@@ -1161,12 +1170,13 @@ local deferring = nil
 ---@param key string
 ---@param tails string[]
 ---@param lookup Gopath.Lookup|nil
+---@param cut string|nil
 ---@return string[]
-local function leave(run, key, tails, lookup)
+local function leave(run, key, tails, lookup, cut)
   for _, one in ipairs(run.left) do
     if one.key == key then return {} end
   end
-  run.left[#run.left + 1] = { key = key, tails = tails, lookup = lookup }
+  run.left[#run.left + 1] = { key = key, tails = tails, cut = cut, lookup = lookup }
   return {}
 end
 
@@ -1206,7 +1216,7 @@ function M.answer(left, answers, callback, wanted)
   M.ready(function()
     async.run(function()
       for _, one in ipairs(left) do
-        local lookup = one.lookup or new_lookup(one.tails)
+        local lookup = one.lookup or new_lookup(one.tails, one.cut)
         repeat
           pause() -- first: whoever left the lookup has just used up a budget
           if wanted and not wanted() then return end
@@ -1220,13 +1230,14 @@ end
 ---The paths in the index that the first of `tails` matches that matches any, without holding up the editor.
 ---@param tails string[]
 ---@param callback fun(matches: string[])
+---@param cut string|nil As for `search_first`
 ---@return nil
-function M.search_first_async(tails, callback)
+function M.search_first_async(tails, callback, cut)
   M.ready(function()
-    local lookup = new_lookup(tails)
+    local lookup = new_lookup(tails, cut)
     if continue_lookup(lookup, LOOKUP_BUDGET) then return callback(lookup_result(lookup)) end
     local answers = {}
-    M.answer({ { key = "", tails = tails, lookup = lookup } }, answers, function()
+    M.answer({ { key = "", tails = tails, cut = cut, lookup = lookup } }, answers, function()
       callback(answers[""])
     end)
   end)
@@ -1236,17 +1247,18 @@ end
 ---pass.
 ---
 ---Matching strategy:
----  1. Exact tail match (path ends with tail)
+---  1. Exact tail match (path ends with tail, which begins at the start of a name; `cut` may begin inside one)
 ---  2. Sequential part match (all tail parts appear in order)
 ---
 ---@param tails string[] The ends of one path, the longest first
+---@param cut string|nil The one of `tails` that the text shows cut off at its left (`…ssia/a.md`)
 ---@return string[] matches List of matching absolute paths
-function M.search_first(tails)
-  local run, key = deferring, table.concat(tails, "\0")
+function M.search_first(tails, cut)
+  local run, key = deferring, table.concat(tails, "\0") .. "\0\0" .. (cut or "")
   if run and run.answers[key] then return run.answers[key] end
 
   if #state.paths == 0 and not state.building then
-    if run and needs_load() then return leave(run, key, tails) end
+    if run and needs_load() then return leave(run, key, tails, nil, cut) end
     -- Try to load from disk (might be from previous session). A file already
     -- rejected is not read again on every lookup.
     if not state.unusable then M.load_from_disk() end
@@ -1254,11 +1266,11 @@ function M.search_first(tails)
   end
   if #state.paths == 0 then return {} end -- Cache is empty
 
-  local lookup = new_lookup(tails)
+  local lookup = new_lookup(tails, cut)
   local done, budget = continue_lookup(lookup, run and run.budget or math.huge)
   if run then
     run.budget = budget
-    if not done then return leave(run, key, tails, lookup) end
+    if not done then return leave(run, key, tails, lookup, cut) end
   end
   return lookup_result(lookup)
 end
