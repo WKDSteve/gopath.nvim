@@ -43,6 +43,7 @@ Key capabilities:
 2. REQUIREMENTS                                         *gopath-requirements*
 
   - Neovim >= 0.11
+  - Required: lib.nvim (WKDSteve/lib.nvim)
   - Optional: git           (commit hashes: git show view and web page)
   - Optional: Tree-sitter parsers for your filetypes (gopath uses the
     built-in vim.treesitter; nvim-treesitter is only one way to install them)

@@ -26,7 +26,7 @@ configured for.
 
 Scans the entire current line — not just the token under the cursor — for
 path-like strings, using stacktrace patterns (`path:line:col`,
-`path:line`), extension-driven expansion (150+ known extensions), and
+`path:line`), extension-driven expansion (140+ known extensions), and
 absolute-path patterns (`/unix/path`, `C:\windows\path`, `\\unc\path`).
 Works even when the cursor sits on an unrelated word in the same line as
 the path, e.g. a log message.

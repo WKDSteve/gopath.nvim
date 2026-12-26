@@ -28,8 +28,9 @@ Checks:
   values that did not fit their option — each falls back to its default
   instead of being silently ignored or breaking gopath at some later call
 - Truncated path cache status
-- The optional plugins (open.nvim, tasks.nvim, lib.nvim/ui.nvim, filetree.nvim,
-  pdfport.nvim, images.nvim) and which language resolvers are enabled
+- The required lib.nvim, the optional plugins (open.nvim, tasks.nvim, ui.nvim,
+  filetree.nvim, pdfport.nvim, images.nvim) and which language resolvers are
+  enabled
 
 ---
 
