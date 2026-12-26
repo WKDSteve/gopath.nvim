@@ -61,10 +61,11 @@ lazy.nvim: >lua
     opts = { mode = "hybrid" },
   }
 <
-A lazy-load trigger (event/cmd/keys/ft, or lazy = false) is REQUIRED, not
-optional.  With an opts = {...} table and no trigger, lazy.nvim never
-sources the plugin: setup() is never called, no keymaps or commands are
-registered, and no error is shown — gP simply does nothing and even
+Give the spec a load trigger (event/cmd/keys/ft, or lazy = false) if your
+plugins are lazy by default.  lazy.nvim loads a plugin without any trigger at
+startup, but not with `defaults = { lazy = true }` (or when gopath is only
+listed as a dependency): then setup() is never called, no keymaps or commands
+are registered, and no error is shown — gP does nothing and even
 :checkhealth gopath is "not found".  See |gopath-troubleshooting|.
 
 ==============================================================================
@@ -267,7 +268,7 @@ gopath.nvim tries each phase in order and returns the first success.
       changes.
 
   Phase 4.5 - A bare-host URL (github.com/x/y), once every file resolver
-      came up empty.
+      came up empty (not for a filetype set to `enable = false`).
 
   Phase 5 - Fallback
       Returns the Phase 3 filetoken result (even if non-existent) so the
@@ -419,7 +420,8 @@ external = {
     "heic") that EXTEND the built-in list — it is not replaced.
     enable = false disables the external opener entirely; matching files
     are then opened as normal buffers instead.
-    pdf and images only matter with pdfport.nvim / images.nvim installed:
+    pdf and images only matter with pdfport.nvim / images.nvim installed,
+    and their choosers need ui.nvim (without it the system viewer opens):
     picker = false opens with `default` without asking; images.optout =
     true never offers images.nvim.
 
@@ -517,9 +519,10 @@ commands = {
   to_repos_dir = true,
   to_nvim_dir  = true,
 }
-    Set a key to false to disable that alias command (:GopathProbe and
-    the :GopathCache* aliases have no key).
-    Set commands = false to disable ALL user commands.
+    Set a key to false to drop that :GopathX alias command; the :Gopath
+    subcommand stays (:GopathProbe and the :GopathCache* aliases have no
+    key).
+    Set commands = false to disable ALL user commands, :Gopath included.
 
                                                         *gopath-config-other*
 tasks   = { enable = true, vaults = nil }
@@ -603,9 +606,10 @@ Verifies:
 11. TROUBLESHOOTING                                 *gopath-troubleshooting*
 
 gP does nothing, and :Gopath / :checkhealth gopath don't exist either: ~
-  gopath.nvim was never loaded.  With lazy.nvim, an opts = {...} table with
-  no event/cmd/keys/ft trigger (and no lazy = false) is never sourced --
-  there is no error, setup() is simply never called.  Add a trigger; see
+  gopath.nvim was never loaded.  With lazy.nvim that happens when the spec
+  has no event/cmd/keys/ft trigger (and no lazy = false) while your setup
+  makes plugins lazy by default (or gopath is only a dependency) -- there is
+  no error, setup() is simply never called.  Add a trigger; see
   |gopath-installation|.
 
 gP does nothing, but :Gopath debug / :checkhealth gopath work: ~
