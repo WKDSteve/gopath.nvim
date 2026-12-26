@@ -14,6 +14,7 @@ return {
     title = "gF resolves identifiers, table chains, config values, paths in comments and strings, and help tags",
     docs = "docs/FEATURES/LANGUAGES.md",
   },
+  -- No sheet: walked by hand with TESTS/01_linepath.lua and TESTS/04_stack_traces.lua.
   {
     id = "gopath.whole-line",
     title = "A path anywhere on the line is found, with path:line:col from stack traces",
@@ -76,12 +77,14 @@ return {
     surface = { "command:Gopath commit" },
     docs = "docs/FEATURES/COMMITS.md",
   },
+  -- No sheet: needs hover.nvim, no dependency of the suite.
   {
     id = "gopath.hover",
     title = "hover.nvim previews the path under the cursor through gopath",
     docs = "docs/FEATURES/INTEGRATIONS.md",
     perf = "skip:gopath answers hover.nvim in-process (no process); hover.nvim's own sheets measure the preview",
   },
+  -- No sheet: a mouse menu entry over the resolver, which gopath.resolve covers.
   {
     id = "gopath.context-menu",
     title = "The right-click menu has a Paths entry for the path under the cursor",
