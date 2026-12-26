@@ -119,6 +119,35 @@ return function(H)
     end, "the index was read")
   end
 
+  ---Run `fn` with the next read of the index held: it reads the file, and hands on what it got only at `release()`.
+  ---What is meant to happen while a load still runs would else be a bet on the load being the slower one.
+  ---@param fn fun(load: { read: fun(), release: fun() })  `read` waits until the file has been read
+  local function with_held_load(fn)
+    local read, held, first = index_file.read, nil, true
+    local function has_read()
+      wait(function()
+        return held ~= nil
+      end, "the file was read")
+    end
+    H.with_field(index_file, "read", function(path, cb)
+      if not first then return read(path, cb) end
+      first = false
+      read(path, function(index, err)
+        held = function()
+          cb(index, err)
+        end
+      end)
+    end, function()
+      fn({
+        read = has_read,
+        release = function()
+          has_read()
+          held()
+        end,
+      })
+    end)
+  end
+
   ---Run `fn` with the rebuilds counted instead of started.
   ---@param fn fun(builds: { n: integer })
   local function with_builds(fn)
@@ -337,15 +366,18 @@ return function(H)
       put(file, encoded(list(MANY, "a"), { root }))
       put(other_file, encoded({ "/r/other.lua" }, { other }))
       local seen
-      cache.ready(function()
-        seen = cache._get_state().paths
-      end)
-      let_turn(3)
       local config = cache._get_config()
-      config.scan_roots, config.cache_file = { other }, other_file
-      wait(function()
-        return seen ~= nil
-      end, "the caller heard back")
+      with_held_load(function(held)
+        cache.ready(function()
+          seen = cache._get_state().paths
+        end)
+        config.scan_roots, config.cache_file = { other }, other_file
+        H.is_nil(seen, "still loading")
+        held.release()
+        wait(function()
+          return seen ~= nil
+        end, "the caller heard back")
+      end)
       H.same(seen, { "/r/other.lua" }, "with the index of the new roots")
       config.scan_roots = { root }
     end)
@@ -354,18 +386,24 @@ return function(H)
   H.check("load: a build that ends first is not overwritten", function()
     with_file(function(file, root)
       H.write(root .. "/Fresh.lua", { "" })
-      put(file, encoded(list(MANY * 5, "a"), { root }))
+      put(file, encoded(list(MANY, "a"), { root }))
       local loaded, built = false, false
-      cache.ready(function()
-        loaded = true
+      with_held_load(function(held)
+        cache.ready(function()
+          loaded = true
+        end)
+        -- the load has the old list in hand before the build replaces the file
+        held.read()
+        cache.build_async(function()
+          built = true
+        end)
+        wait(function()
+          return built
+        end, "the build ended")
+        H.eq(loaded, false, "and before the load")
+        held.release()
+        H.eq(loaded, true)
       end)
-      cache.build_async(function()
-        built = true
-        H.eq(loaded, false, "the build was faster (or this check proves nothing)")
-      end)
-      wait(function()
-        return loaded and built
-      end, "both ended")
       local state = cache._get_state()
       H.eq(#state.paths, 1)
       H.match(state.paths[1], "Fresh%.lua$")
@@ -377,17 +415,17 @@ return function(H)
     with_file(function(file, root)
       put(file, encoded(list(MANY, "a"), { root }))
       local loaded = false
-      cache.ready(function()
-        loaded = true
+      with_held_load(function(held)
+        cache.ready(function()
+          loaded = true
+        end)
+        H.eq(loaded, false)
+        H.same(cache.search("d007/File_7.lua"), { "/r/a/d007/File_7.lua" })
+        local paths = cache._get_state().paths
+        held.release()
+        H.eq(loaded, true)
+        H.truthy(cache._get_state().paths == paths, "the list in use is not exchanged for its twin")
       end)
-      let_turn(2)
-      H.eq(loaded, false)
-      H.same(cache.search("d007/File_7.lua"), { "/r/a/d007/File_7.lua" })
-      local paths = cache._get_state().paths
-      wait(function()
-        return loaded
-      end, "the load ended")
-      H.truthy(cache._get_state().paths == paths, "the list in use is not exchanged for its twin")
     end)
   end)
 
