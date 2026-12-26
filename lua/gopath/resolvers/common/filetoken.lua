@@ -213,16 +213,19 @@ end
 ---@return GopathWrittenPath|nil
 local function find_literal(names)
   local ts_cfg = require("gopath.config").get().tailsearch or {}
+  local text = vim.api.nvim_get_current_line()
   for _, name in ipairs(names) do
     for _, path in ipairs({ name.path, vim.fn.expand("%:p:h") .. "/" .. name.path }) do
       if U.exists(path) then return { path = path, line = name.line, col = name.col } end
     end
     if ts_cfg.enable ~= false then
       local TS = require("gopath.resolvers.common.tailsearch")
-      local hit = TS.resolve_cached(
-        TS.written_tail(name.path),
-        { max_components = ts_cfg.max_components or 6, literal = true }
-      )
+      local tail = TS.written_tail(name.path)
+      local hit = TS.resolve_cached(tail, {
+        max_components = ts_cfg.max_components or 6,
+        literal = true,
+        cut = U.cut_before(name.path, tail) or U.cut_before(text, tail),
+      })
       if hit and U.exists(hit.path) then
         return { path = hit.path, line = name.line, col = name.col }
       end
@@ -401,6 +404,7 @@ function M.resolve()
           line = parsed.line,
           col = parsed.col,
           max_components = cfg.tailsearch.max_components or 6,
+          cut = U.cut_before(vim.api.nvim_get_current_line(), token),
         })
         -- the index is up to one refresh old: a file that is gone is left to the live search
         if res and U.exists(res.path) then return res end

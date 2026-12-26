@@ -310,6 +310,9 @@ Resolution:
   - Strips :line:col, ellipsis ("..."), quotes
   - Asks the path index first, with suffix candidates of the path (the
     last 1-6 components, longest first: tailsearch.max_components)
+  - A candidate begins at the start of a name: "a.md" does not find
+    Russia.md. A path cut off at its left ("...ssia.md", or with the
+    ellipsis sign) may begin inside a name
   - If the index has no hit that is still on disk, walks the roots in the
     background (libuv, no external tool) for files whose path ends with
     the whole tail; truncated.live_search_fallback = false turns the

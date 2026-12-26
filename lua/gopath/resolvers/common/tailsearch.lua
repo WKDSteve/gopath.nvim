@@ -143,11 +143,12 @@ end
 ---single-filename match is only taken when nothing else is there.
 ---@internal
 ---@param suffixes string[]  longest first
+---@param cut string|nil  the suffix that may begin inside a name
 ---@return string[]  normalized absolute paths
-local function first_in_cache(suffixes)
+local function first_in_cache(suffixes, cut)
   local ok, cache = pcall(require, "gopath.truncated.cache")
   if not ok or #suffixes == 0 then return {} end
-  local ok_search, hits = pcall(cache.search_first, suffixes)
+  local ok_search, hits = pcall(cache.search_first, suffixes, cut)
   return ok_search and normalize_hits(hits) or {}
 end
 
@@ -155,12 +156,24 @@ end
 ---@internal
 ---@param suffixes string[]  longest first
 ---@param on_done fun(hits: string[])  normalized absolute paths
-local function first_in_cache_async(suffixes, on_done)
+---@param cut string|nil  as for `first_in_cache`
+local function first_in_cache_async(suffixes, on_done, cut)
   local ok, cache = pcall(require, "gopath.truncated.cache")
   if not ok or #suffixes == 0 then return on_done({}) end
   cache.search_first_async(suffixes, function(hits)
     on_done(normalize_hits(hits))
-  end)
+  end, cut)
+end
+
+---The suffix that may begin inside a name: the whole of a `tail` that was cut off at its left. A shorter suffix, also
+---one that `max_components` leaves, begins at a separator of the tail.
+---@internal
+---@param tail string
+---@param cut boolean|nil
+---@return string|nil
+local function cut_suffix(tail, cut)
+  if not cut then return nil end
+  return M.suffix_candidates(tail, math.huge)[1]
 end
 
 ---Look up `tail` in the in-memory truncated-path cache (instant, non-blocking).
@@ -169,10 +182,11 @@ end
 ---Returns an empty list when the cache is disabled, empty, or still building.
 ---@param tail string
 ---@param max_components integer|nil  longest suffix to try (default 6)
+---@param cut boolean|nil  the text shows `tail` cut off at its left (`…ssia.md`): it may begin inside a name
 ---@return string[]  normalized absolute paths
-function M.cache_lookup(tail, max_components)
+function M.cache_lookup(tail, max_components, cut)
   if type(tail) ~= "string" or tail == "" then return {} end
-  return first_in_cache(M.suffix_candidates(tail, max_components or 6))
+  return first_in_cache(M.suffix_candidates(tail, max_components or 6), cut_suffix(tail, cut))
 end
 
 -- Limits for `existing`: a path on a dead network drive answers after many seconds, and holds one of libuv's four
@@ -377,7 +391,7 @@ end
 ---Resolve `tail` without UI. Best-match is returned; ambiguous matches pick shortest.
 ---A cache miss walks the roots, unless `truncated.live_search_fallback` is false.
 ---@param tail string  already sanitized path tail
----@param opts { roots?: string[], max_components?: integer, limit?: integer, line?: integer, col?: integer }
+---@param opts { roots?: string[], max_components?: integer, limit?: integer, line?: integer, col?: integer, cut?: boolean }
 ---@return table|nil  GopathResult
 function M.resolve_sync(tail, opts)
   if not tail or tail == "" then return nil end
@@ -389,7 +403,7 @@ function M.resolve_sync(tail, opts)
 
   -- Cache fast path (instant, in-memory). Avoids the blocking vim.fs.find walk
   -- whenever the truncated-path cache already indexed the target.
-  local cached = M.cache_lookup(tail, max_comp)
+  local cached = M.cache_lookup(tail, max_comp, opts.cut)
   if #cached > 0 then
     return make_result(M.pick_best(cached), #cached == 1 and 0.85 or 0.72, rng)
   end
@@ -421,13 +435,13 @@ end
 ---multi-second freeze that a live `vim.fs.find` walk would cause. Returns nil on
 ---a cache miss so the caller can fall back to `resolve_async`.
 ---@param tail string  already sanitized path tail
----@param opts { line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
+---@param opts { line?: integer, col?: integer, max_components?: integer, literal?: boolean, cut?: boolean }|nil
 ---@return table|nil  GopathResult
 function M.resolve_cached(tail, opts)
   if not tail or tail == "" then return nil end
   opts = opts or {}
   local rng = (opts.line and opts.line > 0) and { line = opts.line, col = opts.col or 1 } or nil
-  local cached = first_in_cache(index_suffixes(tail, opts))
+  local cached = first_in_cache(index_suffixes(tail, opts), cut_suffix(tail, opts.cut))
   if #cached == 0 then return nil end
   return make_result(M.pick_best(cached), #cached == 1 and 0.85 or 0.72, rng)
 end
@@ -439,7 +453,7 @@ end
 ---walk, unless `truncated.live_search_fallback` is false. `on_live_start` (if given) fires exactly when the slow
 ---live search begins, so callers can show a progress message only when it is actually needed.
 ---@param tail string  already sanitized path tail
----@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer, literal?: boolean }|nil
+---@param opts { roots?: string[], limit?: integer, line?: integer, col?: integer, max_components?: integer, literal?: boolean, cut?: boolean }|nil
 ---@param on_done fun(result: table|nil)
 ---@param on_live_start fun()|nil
 function M.resolve_async(tail, opts, on_done, on_live_start)
@@ -478,7 +492,7 @@ function M.resolve_async(tail, opts, on_done, on_live_start)
       if #kept == 0 then return live() end
       on_done(make_result(M.pick_best(kept), #kept == 1 and 0.9 or 0.8, rng, bufnr))
     end)
-  end)
+  end, cut_suffix(tail, opts.cut))
 end
 
 -- ── Async probe (for commands) ───────────────────────────────────────────────
@@ -491,7 +505,8 @@ end
 ---@param raw     string  raw token from visual selection or <cfile>
 ---`opts.wanted` is asked once with what was found (`walked`: by the live search), before the picker: false drops the
 ---search, `on_done` is not called.
----@param opts    { roots?: string[], max_components?: integer, limit?: integer, ask?: boolean, wanted?: fun(matches: string[], walked: boolean): boolean }
+---`opts.text` is the line `raw` was taken from: a `…` in front of the path is not part of a token.
+---@param opts    { text?: string, roots?: string[], max_components?: integer, limit?: integer, ask?: boolean, wanted?: fun(matches: string[], walked: boolean): boolean }
 ---@param on_done fun(result: table|nil, reason: "cancelled"|nil)
 function M.probe(raw, opts, on_done)
   if not raw or raw == "" then
@@ -614,10 +629,18 @@ function M.probe(raw, opts, on_done)
       finish(kept, 0.85)
     end)
   end
+  ---`path` when the text shows it cut off at its left.
+  ---@param path string|nil
+  ---@return string|nil
+  local function open_at(path)
+    if not path then return nil end
+    local U = require("gopath.util.path")
+    return cut_suffix(path, U.cut_before(raw, path) or U.cut_before(opts.text, path))
+  end
   first_in_cache_async(only_whole, function(cached)
     if #cached > 0 then return answer(cached) end
-    first_in_cache_async(cut, answer)
-  end)
+    first_in_cache_async(cut, answer, open_at(tail))
+  end, open_at(whole))
 end
 
 return M

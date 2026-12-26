@@ -36,8 +36,9 @@ Given a truncated tail like `lua/config/neotree/open/win.lua`, tries
 progressively shorter suffix candidates (longest first, up to
 `max_components`) against the indexed paths, using an exact-suffix match
 first and a sequential (not necessarily contiguous) segment match as a
-fallback — so a leading partial segment like `...a/AppData` still
-resolves. The longest candidate that produces any hit wins; ties are
+fallback. A candidate begins at the start of a name (`a.md` is not
+`Russia.md`); only a path cut off at its left (`…ssia.md`, `...a/AppData`)
+may begin inside one. The longest candidate that produces any hit wins; ties are
 broken toward the shortest absolute path, or a `vim.ui.select` picker when
 `ask_on_ambiguous = true`.
 

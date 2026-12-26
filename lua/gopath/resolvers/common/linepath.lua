@@ -167,6 +167,7 @@ function M.resolve(text, opts)
         max_components = max_comp,
         line = lineno,
         col = col,
+        cut = require("gopath.util.path").cut_before(line, tail),
       })
       -- the index is up to one refresh old: a file that is gone is left to the live search
       if res and uv.fs_stat(res.path) then
