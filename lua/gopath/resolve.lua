@@ -150,7 +150,7 @@ local STAGES = {
     run = function(_, held)
       local ftok = require("gopath.resolvers.common.filetoken").resolve()
       if ftok then
-        if ftok.exists and (ftok.confidence or 0) >= 0.6 then return ftok end
+        if ftok.folder or (ftok.exists and (ftok.confidence or 0) >= 0.6) then return ftok end
         held.fallback = ftok
       end
     end,

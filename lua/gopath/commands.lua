@@ -148,6 +148,15 @@ end
 ---@param kind string
 ---@param seq integer  number of the jump
 local function goto_result(res, err, kind, seq)
+  -- A folder that the text names as one: it is there, so nothing is searched for. The file manager and the tree show it,
+  -- every other mode asks what to do with a folder.
+  if res and res.folder then
+    if kind == "explorer" or kind == "filetree" then
+      res = vim.tbl_extend("force", res, { exists = true })
+    end
+    return open_for_kind(res, kind)
+  end
+
   -- A folder is a target of the file manager and the tree only, and it is there: no search for a file of that name, and
   -- no file that the index has somewhere below it.
   if kind == "explorer" or kind == "filetree" then
