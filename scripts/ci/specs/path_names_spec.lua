@@ -81,7 +81,12 @@ return function(H)
     local ok, err = pcall(function()
       resolves(root .. "/a#b.md", "#b", root .. "/a#b.md")
       H.same(cache.search("a"), { "/p/a" })
-      H.same(cache.search("ting.lua"), { "/p/.testing.lua" }, "a name cut in front still is")
+      H.same(
+        cache.search_first({ "ting.lua" }, "ting.lua"),
+        { "/p/.testing.lua" },
+        "a name cut in front still is"
+      )
+      H.same(cache.search("ting.lua"), {}, "not cut: the end of a name is no file")
     end)
     state.paths, state.norm = paths, norm
     if not ok then error(err, 0) end

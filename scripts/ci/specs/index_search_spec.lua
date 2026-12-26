@@ -46,7 +46,10 @@ return function(H)
       if
         #normalized_path >= tail_len
         and normalized_path:sub(-tail_len) == normalized_tail
-        and (normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/" or normalized_tail:sub(1, 1) == "/")
+        and (
+          normalized_path:sub(-tail_len - 1, -tail_len - 1) == "/"
+          or normalized_tail:sub(1, 1) == "/"
+        )
       then
         matches[#matches + 1] = paths[i]
         if paths[i]:gsub("\\", "/"):sub(-tail_len) == raw_tail then

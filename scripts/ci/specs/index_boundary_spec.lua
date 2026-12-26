@@ -50,7 +50,11 @@ return function(H)
 
   H.check("index: only the path that was cut may begin inside a name", function()
     with_index({ "/r/Data/lua/x.lua", "/r/other/lua/x.lua", "/r/Russia.md" }, function()
-      H.same(TS.cache_lookup("ta/lua/x.lua", 6, true), { "/r/Data/lua/x.lua" }, "the cut folder name")
+      H.same(
+        TS.cache_lookup("ta/lua/x.lua", 6, true),
+        { "/r/Data/lua/x.lua" },
+        "the cut folder name"
+      )
       H.same(
         TS.cache_lookup("ta/lua/x.lua", 6, false),
         { "/r/Data/lua/x.lua", "/r/other/lua/x.lua" },
