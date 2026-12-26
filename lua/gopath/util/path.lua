@@ -130,7 +130,9 @@ end
 ---@param tail string
 ---@return boolean
 function M.cut_before(text, tail)
-  if type(text) ~= "string" or type(tail) ~= "string" or tail == "" or tail:find("^[/\\]") then return false end
+  if type(text) ~= "string" or type(tail) ~= "string" or tail == "" or tail:find("^[/\\]") then
+    return false
+  end
   text = text:gsub("\226\128\166", "..."):gsub("[/\\]+", "/")
   return text:find("..." .. tail:gsub("[/\\]+", "/"), 1, true) ~= nil
 end
