@@ -12,11 +12,13 @@ certain methods and stops at the first that answers:
 
 | Phase | Uses |
 | --- | --- |
-| **Task id** | `<area>/<slug>` in any text, opened as its task file through tasks.nvim (when installed) |
+| **Direct references** | A `:help` tag, a URL, a `$VAR` path, a task id `<area>/<slug>` (through tasks.nvim, when installed), a commit hash |
+| **File under the cursor** | The token under the cursor, looked up against `&path`, the runtimepath and the filesystem cache |
+| **Whole-line extraction** | The line's shape — a stack-trace frame, a diagnostic |
 | **LSP** | The language server's own definition, when there is one |
 | **Treesitter** | The syntax node under the cursor, so a string is read as a string |
-| **Whole-line extraction** | The line's shape — a stack-trace frame, a `:help` tag, a diagnostic |
-| **Suffix search** | A truncated tail matched against the filesystem cache |
+| **Builtin** | The language's `require`/`import` path, read without server or parser |
+| **Suffix search** | A truncated tail matched against the filesystem cache, then against the filesystem in the background |
 | **Fuzzy alternate** | The nearest plausible file, offered rather than opened |
 
 Non-text targets — images, PDFs, other media — open in the system's default

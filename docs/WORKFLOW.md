@@ -7,23 +7,22 @@ around a real codebase.
 ## `gP` is the default habit; reach for the others only when it guesses wrong
 
 `gP` (open here) covers the large majority of jumps because the pipeline
-tries LSP first, then Treesitter, then the universal resolvers, and stops
-at the first confident hit. The other open keymaps (`g|`, `` g\ ``, `g}`)
+tries the universal resolvers first (help tags, URLs, file paths), then the
+language's LSP, Treesitter and builtin resolvers, and stops at the first
+confident hit. The other open keymaps (`g|`, `` g\ ``, `g}`)
 aren't a different resolution — they're the *same* result opened in a
 different window, so reach for them when you already know you want a
 split/tab, not as a "try again" action. When `gP` opens the wrong file
-(rare, but happens with ambiguous bare identifiers), `g?` prints the full
-resolution chain to `:messages` — check it before assuming the plugin is
-broken; it usually shows exactly which phase produced the wrong hit and
-why (e.g. LSP timed out and a lower-confidence universal resolver won).
+(rare, but happens with ambiguous bare identifiers), `g?` prints what was
+resolved to `:messages` — check it before assuming the plugin is broken; its
+`source` and `confidence` lines show which resolver produced the wrong hit.
 
-## `event = "VeryLazy"` (or equivalent) is not optional
+## Check that the plugin is loaded at all
 
-Without a lazy-load trigger in the plugin spec, lazy.nvim never sources
-gopath at all — no error, `gP` silently does nothing. This is the single
-most common "it's not working" report for this plugin and has nothing to
-do with the resolution pipeline; check `:Lazy` / your plugin spec before
-debugging resolvers.
+If your lazy.nvim setup makes plugins lazy by default and the spec has no
+load trigger (`event = "VeryLazy"` or similar), gopath is never sourced — no
+error, `gP` silently does nothing. That has nothing to do with the resolution
+pipeline; check `:Lazy` / your plugin spec before debugging resolvers.
 
 ## Truncated paths: let the cache warm up once, then trust it
 

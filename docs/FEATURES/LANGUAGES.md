@@ -54,8 +54,10 @@ Zig, Java.
 
 ## Universal (all filetypes)
 
-Resolvers that don't depend on the buffer's filetype, always active
-regardless of `opts.languages`:
+Resolvers that don't depend on the buffer's filetype, active regardless of
+`opts.languages` (one exception: a filetype set to `enable = false` also
+skips the bare-host URL such as `github.com/x/y`, which is tried after the
+language phase):
 
 - File paths — relative, absolute, with `:line:col`, `(line)`, `+line`
 - URLs → the browser, through the external opener

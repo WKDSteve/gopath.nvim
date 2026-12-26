@@ -35,11 +35,11 @@ filesystem live.
 Given a truncated tail like `lua/config/neotree/open/win.lua`, tries
 progressively shorter suffix candidates (longest first, up to
 `max_components`) against the indexed paths, using an exact-suffix match
-first and a sequential (not necessarily contiguous) segment match as a
-fallback — so a leading partial segment like `...a/AppData` still
-resolves. The longest candidate that produces any hit wins; ties are
-broken toward the shortest absolute path, or a `vim.ui.select` picker when
-`ask_on_ambiguous = true`.
+or a sequential (not necessarily contiguous) segment match. A leading
+partial segment like the `...a` of `...a/AppData` is left behind by the
+shorter candidates. The longest candidate that produces any hit wins;
+several hits are decided by the shortest absolute path. Only the probe
+(`<leader>pp`) asks with a picker instead, when `ask_on_ambiguous = true`.
 
 - **Module:** `resolvers/common/tailsearch.lua`, `truncated/cache.lua`
   (`search`)
@@ -49,7 +49,8 @@ broken toward the shortest absolute path, or a `vim.ui.select` picker when
 The in-memory index (`state.paths`) is mirrored to a versioned JSON file
 at `stdpath("cache") .. "/gopath_fs_cache_<hash>.json"` (one file per set of
 scan roots), read in pieces by the first jump of a session that needs it, and
-rewritten after every rebuild. It is **not** read during `setup()`: that was
+rewritten after a rebuild that found another index (otherwise only its
+modification time is touched). It is **not** read during `setup()`: that was
 about 30 ms of the `VeryLazy` wave in the startup analysis of 2026-09-26
 (40–60 ms for `load_from_disk` on a 26.4k-path index, measured 2026-10-22), for
 an index the first lookup loads anyway. A file that first lookup rejects is not

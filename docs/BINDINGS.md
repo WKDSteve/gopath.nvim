@@ -43,8 +43,9 @@ or a list of lhs strings (`{ "gP", "<leader>gp" }`).
 
 `open_explorer` (`gM`) and `open_filetree` (`gT`) are the odd ones out:
 neither opens a buffer, so neither goes through create-on-missing or the
-external-opener heuristic below — both warn instead of prompting when the
-resolved path does not exist. `open_explorer` is backed by
+external-opener heuristic below — when the path does not exist (and neither
+the suffix search nor the fuzzy alternate found another one) they warn instead
+of offering to create it. `open_explorer` is backed by
 [lib.nvim's `cross.reveal_in_fm`](https://github.com/WKDSteve/lib.nvim),
 falling back to a minimal built-in per-OS reveal
 (the folder on Windows and Linux, `open -R` on macOS) when lib.nvim is absent.
@@ -61,7 +62,7 @@ does not exist (and the fuzzy-alternate fallback in
 `gopath.commands.finish_open` also comes up empty), `gopath.open` calls
 `gopath.create.offer()`: lib.nvim's `ui.kit.create_on_missing` (a
 button dialog: Create / Open in filetree / Cancel; no extra plugin needed)
-asking to create the file. "Create file" creates it (+ parent dirs via `mkdir -p`) and re-opens it
+asking to create the file. "Create" creates it (with its parent directories) and re-opens it
 in the originally requested window mode, jumping to `res.range` if present.
 
 There is **no** automatic "open nearest existing folder" fallback — a
@@ -92,7 +93,7 @@ tab-completion works at every level. `cache *` subcommands only appear when
 | Subcommand | Args | Action |
 | --- | --- | --- |
 | `open` | `[edit\|split\|vsplit\|tab\|explorer\|filetree]` | Resolve and open (`explorer`/`filetree` reveal in the file manager or filetree.nvim instead) |
-| `copy` | — | Copy `path:line:col` to clipboard |
+| `copy` | — | Copy `path:line:col` to clipboard (for a URL or a commit: just the URL or the hash) |
 | `debug` | — | Print resolution chain to `:messages` |
 | `probe` | `[edit\|split\|vsplit\|explorer\|filetree]` | Probe path under cursor / selection (partial or whole; `explorer`/`filetree` reveal instead of opening) |
 | `check` | — | Check path under cursor exists; offer to create if missing |
@@ -147,7 +148,7 @@ Five autocommands. The first three are registered from `lua/gopath/bindings/auto
 
 The second is disabled by default (`auto_rebuild_on_save = false`).
 
-The first is always on and deliberately cheap — it only clears three variables.
+The first is always on and deliberately cheap — it only resets a few variables.
 `gopath.util.path` caches a directory listing per search root so that `gP` does
 not stat the filesystem on every keypress; writing a buffer is the usual way a
 new file appears mid-session, so a write invalidates those listings. Files

@@ -43,9 +43,8 @@
 
 The location parsing system provides a centralized, consistent way to handle file paths with optional line and column information across all resolvers and openers in gopath.nvim.
 
-It is **filetype-agnostic**: every resolver (universal and language-specific)
-funnels through `parse_location`, so `:line:col` jumping works in any buffer —
-not just Lua. See the [Resolution Pipeline](../../resolution.md) for where the
+It is **filetype-agnostic**: the resolvers that read a location out of text use
+it, so `:line:col` jumping works in any buffer — not just Lua. See the [Resolution Pipeline](../../resolution.md) for where the
 parsed range is consumed, and [DEV-README](../DEV-README.md) for the wider
 architecture.
 
@@ -55,7 +54,9 @@ architecture.
 
 ### Core Module: `lua/gopath/util/location.lua`
 
-This module serves as the single source of truth for parsing and normalizing location information.
+This module is where parsing and normalizing location information happens; the
+patterns themselves live in lib.nvim's `lib.lua.strings.location`, which it
+wraps. The code blocks below are sketches, not the source.
 
 #### Key Functions:
 
@@ -152,7 +153,7 @@ end
 
 ```lua
 function M.normalize_range(range)
-  if not range or not range.line then
+  if not range or not range.line or range.line == 0 then
     return nil
   end
 
@@ -277,7 +278,7 @@ end
 All openers must respect and apply range information:
 
 ```lua
--- lua/gopath/open/edit.lua
+-- lua/gopath/open/init.lua (sketch)
 
 local LOC = require("gopath.util.location")
 
@@ -377,7 +378,7 @@ end
 |-------|-------------------|
 | `""` (empty) | Return `{ path = "", line = nil, col = nil }` |
 | `"file.lua:"` | Return `{ path = "file.lua:", line = nil, col = nil }` (no digits) |
-| `"file.lua:0"` | Parse as line 0, normalize to line 1 |
+| `"file.lua:0"` | Parse as line 0; `create_range`/`normalize_range` return `nil`, so no jump |
 | `"file.lua:-5"` | No match (negative not in pattern), return path only |
 | `"file.lua:99999"` | Parse as line 99999 (Vim handles invalid lines gracefully) |
 

@@ -21,9 +21,11 @@ require("gopath").setup({ mode = "hybrid" })
 ## Ground rules
 
 - Lua only, idiomatic Neovim Lua. 2-space indentation.
-- **The pipeline is ordered by certainty, and it stops at the first answer.** LSP
-  before Treesitter before line extraction before suffix search before fuzzy
-  alternate. A new phase has to say where it sits in that order and why — a
+- **The pipeline is ordered, and it stops at the first answer.** Direct
+  references and file paths (line extraction included) before LSP before
+  Treesitter before builtin before suffix search before fuzzy alternate (the
+  full list is in [`resolution.md`](resolution.md#phase-order)). A new phase has
+  to say where it sits in that order and why — a
   cheap guess placed above an expensive certainty is how a jump ends up in the
   wrong file.
 - **A resolver returns a candidate, it does not open anything.** Opening,
@@ -56,7 +58,7 @@ require("gopath").setup({ mode = "hybrid" })
 | `lua/gopath/util/` | Shared path helpers |
 | `lua/gopath/health.lua` | `:checkhealth gopath` |
 | `docs/` | Everything the README links to |
-| `TESTS/` | Manual test guides (fixture lines to put the cursor on) and the test sheets (`TESTS/sheets/`) |
+| `TESTS/` | Manual test guides (fixture lines to put the cursor on), the test sheets (`TESTS/sheets/`) and a few `*_spec.lua` files |
 | `scripts/ci/` | The automated suites CI runs — see [`TESTS/README.md`](../TESTS/README.md) |
 
 ## Adding a resolver or a language
@@ -78,7 +80,8 @@ The suites run on [testing.nvim](https://github.com/WKDSteve/testing.nvim)
 (`bash scripts/test.sh`, configured by `.testing.lua`); there is no
 plenary/busted dependency. The specs are plain Lua with their own `check()` +
 assertion helpers (`scripts/ci/harness.lua`). Nothing they do needs an LSP
-server, a build tool, a subprocess or the network.
+server, a build tool or the network; some start `git`, a Python interpreter or
+a child Neovim.
 
 | Suite | What it covers |
 | --- | --- |
@@ -86,8 +89,8 @@ server, a build tool, a subprocess or the network.
 | `scripts/ci/functional_tests.lua` | End-to-end resolution: the Lua resolvers, URLs, alternate frecency, the config merge |
 | `scripts/ci/specs/*_spec.lua` | Per-module behaviour for the rest of the plugin |
 
-[GitHub Actions](../.github/workflows/ci.yml) runs all three on every push and
-PR to `main`. [`TESTS/README.md`](../TESTS/README.md) documents how to run them
+[GitHub Actions](../.github/workflows/ci.yml) runs them on every push to `main`
+or a `ci/**` branch and on every PR. [`TESTS/README.md`](../TESTS/README.md) documents how to run them
 locally, what is covered and what is deliberately left out.
 
 ## Workflow

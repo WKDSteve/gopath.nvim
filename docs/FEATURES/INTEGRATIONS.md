@@ -92,9 +92,10 @@ dependency, for `ui.contextmenu`) is not installed, or nothing resolves.
 What "nothing under the cursor" means here is `resolve_at_cursor`'s own
 answer, except that a file that does not exist is offered only when the text
 has a slash (on Windows also a backslash) or a file extension: `gP` offers to
-create a file for any word, the menu does not — and **except** when the buffer is still in Visual mode at the
-moment the host calls `items()` (a right-click while a selection is up,
-before any `<Esc>`): then the SELECTED text is resolved instead, via
+create a file for any word, the menu does not — and **except** when the buffer is still in characterwise or
+blockwise Visual mode, with a selection within one line, at the moment the host
+calls `items()` (a right-click while a selection is up, before any `<Esc>`):
+then the SELECTED text is tried first, via
 `gopath.resolve_selection` (a `$VAR/rest` reference or a URL — what lets a
 PARTIALLY selected one work here too, not just a fully recognized path).
 Tailsearch's filesystem suffix search is deliberately not tried from the

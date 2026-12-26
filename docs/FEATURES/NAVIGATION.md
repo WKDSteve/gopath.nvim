@@ -2,10 +2,11 @@
 
 ## Multi-provider resolution pipeline
 
-Resolves the token under the cursor by trying providers in order — LSP,
-Treesitter, then a builtin `<cfile>`-style resolver — configurable per
-`opts.order`, with each language's own resolvers layered on top (see
-[Language support](LANGUAGES.md)). Honors `&path`/`suffixesadd` the same
+Resolves the token under the cursor in two layers. The universal resolvers
+(help tag, URL, `$VAR` path, task id, commit, file path, whole line) run
+first; then the language's own resolvers, tried per provider — LSP,
+Treesitter, then builtin — in the order of `opts.order` (see
+[Language support](LANGUAGES.md) and [the phase table](../resolution.md#phase-order)). Honors `&path`/`suffixesadd` the same
 way `gf` does; `includeexpr` is deliberately not consulted, since gopath's
 own per-filetype resolvers already cover what that would typically be
 configured for.
@@ -73,8 +74,8 @@ Tries two things in order:
    path.
 
 `:Gopath probe [edit|split|vsplit|explorer|filetree]` / `:GopathProbe
-[mode]`: the same modes `gopath.open` supports for the cursor-based `gM`/`gT`
-keymaps are available here too, so a whole OR partially selected path can be
+[mode]`: the reveal modes of the cursor-based `gM`/`gT` keymaps are available
+here too, so a whole OR partially selected path can be
 **revealed in the OS file manager or in filetree.nvim** instead of opened as
 a buffer — not just resolved.
 

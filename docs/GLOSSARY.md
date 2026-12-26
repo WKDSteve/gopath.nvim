@@ -53,5 +53,5 @@ more. How a jump is put together is in [resolution.md](resolution.md).
 | Term | Meaning here | More |
 | --- | --- | --- |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
-| **ui.nvim** | Optional here: its `ui.kit` draws the pickers and the prompts for creating a missing target; without it `vim.ui.select` and `vim.ui.input` are used. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
+| **ui.nvim** | Optional here: its `ui.kit` draws the pickers and the "is a directory" prompt; without it `vim.ui.select` and `vim.ui.input` are used. The create-on-missing dialog comes from lib.nvim. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
