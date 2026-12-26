@@ -288,6 +288,13 @@ ancestor of a missing path — the path gopath resolved to actually is one),
 for a filename, then creates it there) or, when filetree.nvim is set up,
 "Open in filetree" for that directory.
 
+A blank in a name is part of it only where the text says so: quotes,
+backticks, brackets or a Markdown link around the name (`"My Folder"`,
+`[x](my docs/LICENSE)`), or a backslash in front of the blank (`My\ Folder`).
+The backslash form is read that way only when something has that name and
+nothing has the one that the backslash read as a separator gives. A blank that
+nothing marks is not guessed.
+
 ---
 
 ## Configuration & entry points

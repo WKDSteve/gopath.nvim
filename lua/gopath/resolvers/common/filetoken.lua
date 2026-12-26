@@ -164,16 +164,138 @@ local function is_one_name(path, before)
   return before:sub(-1) ~= "`" -- code is more often `nvim a.md`
 end
 
+---The texts that enclose the cursor, without the signs around them.
+---@internal
+---@return { text: string, from: integer }[]  `from` is where the opening sign stands
+local function enclosed_at_cursor()
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  local out = {}
+  for _, pattern in ipairs(ENCLOSED) do
+    for from, text, to in line:gmatch(pattern) do
+      if col >= from and col < to then
+        out[#out + 1] = { text = vim.trim((text:gsub("^%((.*)%)$", "%1"))), from = from }
+      end
+    end
+  end
+  return out
+end
+
+---`path` as it is when it is absolute, else from the working folder and from the buffer's folder, the first that
+---`is` accepts. A path on another computer is not among them: a host that does not answer blocks the editor.
+---@internal
+---@param path string  with forward slashes
+---@param is fun(p: string): boolean
+---@return string|nil
+local function on_disk(path, is)
+  if path == "" or path:match("^//") or path:find("://", 1, true) then return nil end
+  if path:match("^~/") then path = vim.fs.normalize(path, { expand_env = false }) end
+  local bases = { "" }
+  if not (path:match("^/") or CROSS.has_drive(path)) then
+    bases = {
+      CROSS.to_forward(vim.fn.getcwd()) .. "/",
+      CROSS.to_forward(vim.fn.expand("%:p:h")) .. "/",
+    }
+  end
+  for _, base in ipairs(bases) do
+    if is(base .. path) then return vim.fs.normalize(base .. path, { expand_env = false }) end
+  end
+  return nil
+end
+
+---The answer for a folder whose name is marked as one: like every folder it is no file (`exists = false`), and `folder`
+---says that it is there.
+---@internal
+---@param path string
+---@return GopathResult
+local function folder_result(path)
+  return {
+    language = vim.bo.filetype or "text",
+    kind = "file",
+    path = path,
+    range = nil,
+    chain = nil,
+    source = "builtin",
+    confidence = 0.75,
+    exists = false,
+    folder = true,
+  }
+end
+
+---`My\ Folder/a.md:2`: a blank written with a backslash is part of the name. Only when something has that name, and
+---nothing has the name that the backslash read as a separator gives (`My/ Folder/a.md`).
+---@internal
+---@return GopathResult|nil
+local function escaped_name()
+  local line = vim.api.nvim_get_current_line()
+  if not line:find("\\ ") then return nil end
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  local chars = "^[%w/\\%.%-%_:%(%)%+~@#%$%%\128-\255]"
+  local blanked = U.blank_signs(line)
+  local from, i = nil, 1
+  local text ---@type string|nil
+  while i <= #blanked + 1 do
+    local width = blanked:sub(i, i + 1) == "\\ " and 2 or blanked:find(chars, i) and 1 or 0
+    if width > 0 then
+      from = from or i
+      i = i + width
+    else
+      if from and col >= from and col < i then
+        text = line:sub(from, i - 1)
+        break
+      end
+      from, i = nil, i + 1
+    end
+  end
+  if not text or not text:find("\\ ") then return nil end
+
+  if text:sub(1, 1) == "(" then text = text:sub(2):gsub("%)$", "") end
+  text = text:gsub("[%.,;:]+$", "")
+  local written = LOC.parse_location(text)
+  if on_disk(CROSS.to_forward(written.path), U.exists) then return nil end
+  if on_disk(CROSS.to_forward(written.path), U.is_dir) then return nil end
+
+  local loc = LOC.parse_location((text:gsub("\\ ", " ")))
+  local name = CROSS.to_forward(loc.path)
+  local file = on_disk(name, U.exists)
+  if not file then
+    local dir = on_disk(name, U.is_dir)
+    return dir and folder_result(dir)
+  end
+  return {
+    language = vim.bo.filetype or "text",
+    kind = "file",
+    path = file,
+    range = LOC.create_range(loc.line, loc.col),
+    chain = nil,
+    source = "builtin",
+    confidence = 0.75,
+    exists = true,
+  }
+end
+
+---The folder with a blank in its name that quotes, brackets or a link enclose.
+---@internal
+---@return GopathResult|nil
+local function enclosed_folder()
+  for _, found in ipairs(enclosed_at_cursor()) do
+    if found.text:find("%s") then
+      local dir = on_disk(CROSS.to_forward(found.text), U.is_dir)
+      if dir then return folder_result(dir) end
+    end
+  end
+  return nil
+end
+
 ---The file names under the cursor that the token cuts, whole:
 ---  * with a blank, `"docs/my notes.md"`, `[text](docs/my notes.md)`: only what encloses the name says where it begins.
----    An extension at its end is asked for.
+---    An extension at its end is asked for, unless a file has that very name (`"my docs/LICENSE"`).
 ---  * with a `$`, `$types.ts`, `src/$gen/x.lua`. The token leaves it out, since `$lib/x.ts` is often an alias for
 ---    `lib/x.ts`: the name with the `$` comes first, the token after it.
 ---@internal
 ---@return GopathWrittenPath[] names  `whole` marks one that a new file may be called
 local function literal_names()
   local line = vim.api.nvim_get_current_line()
-  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
   local out = {}
   ---@param loc { path: string, line: integer|nil, col: integer|nil }
   ---@param before string|nil  what stands in front of a name with a blank
@@ -189,12 +311,13 @@ local function literal_names()
     }
   end
 
-  for _, pattern in ipairs(ENCLOSED) do
-    for from, text, to in line:gmatch(pattern) do
-      if col >= from and col < to then
-        local loc = LOC.parse_location(vim.trim((text:gsub("^%((.*)%)$", "%1"))))
-        if loc.path:find("%s") and loc.path:find("%.%w+$") then add(loc, line:sub(1, from)) end
-      end
+  for _, found in ipairs(enclosed_at_cursor()) do
+    local loc = LOC.parse_location(found.text)
+    if
+      loc.path:find("%s")
+      and (loc.path:find("%.%w+$") or on_disk(CROSS.to_forward(loc.path), U.exists))
+    then
+      add(loc, line:sub(1, found.from))
     end
   end
 
@@ -335,8 +458,14 @@ end
 
 ---@return GopathResult|nil
 function M.resolve()
+  local escaped = escaped_name()
+  if escaped then return escaped end
   local literals = literal_names()
   local parsed = name_with_hash() or name_with_sign() or find_literal(literals)
+  if not parsed then
+    local folder = enclosed_folder()
+    if folder then return folder end
+  end
   if not parsed then
     local raw = P.expand_cfile()
     parsed = raw and parse_token(raw)

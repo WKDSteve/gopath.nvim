@@ -27,6 +27,7 @@
 --- 0.75 = likely correct (filetoken found on &path); 0.5 = uncertain (cfile fallback);
 --- 0.3 = low-confidence guess (non-existing path). Used to break ties when multiple
 --- resolvers succeed; the result with the highest confidence wins.
+---@field folder     boolean|nil  A folder that the text names as one; `exists` is false, as for every folder
 ---@field exists     boolean      True when the file at `path` was confirmed to exist on disk
 ---@field unchecked?  boolean     The path is on another computer and was not looked up (`gopath.util.share`); `exists` is false
 ---@field written?   GopathWrittenPath[] For a file that was not found: the path as the text has it, what a search looks for
