@@ -62,9 +62,7 @@ return function(H)
           require("gopath.commands").goto_at_cursor(kind or "edit")
           H.truthy(
             H.wait(function()
-              return offered ~= nil
-                or revealed ~= nil
-                or vim.api.nvim_get_current_buf() ~= start
+              return offered ~= nil or revealed ~= nil or vim.api.nvim_get_current_buf() ~= start
             end),
             "answered: " .. line
           )
@@ -127,24 +125,27 @@ return function(H)
     end
   end)
 
-  H.check("gF: a blank that nothing marks, and a backslash that separates, are read as before", function()
-    local root = tree()
-    for _, case in ipairs({
-      { "My Folder", "Folder" },
-      { '"see My Folder"', "Folder" },
-      { "No\\ Such", "Such" },
-    }) do
-      local opened, offered = gf(root, case[1], case[2])
-      H.is_nil(opened, case[1])
-      H.truthy(offered ~= "notes/My Folder", case[1])
+  H.check(
+    "gF: a blank that nothing marks, and a backslash that separates, are read as before",
+    function()
+      local root = tree()
+      for _, case in ipairs({
+        { "My Folder", "Folder" },
+        { '"see My Folder"', "Folder" },
+        { "No\\ Such", "Such" },
+      }) do
+        local opened, offered = gf(root, case[1], case[2])
+        H.is_nil(opened, case[1])
+        H.truthy(offered ~= "notes/My Folder", case[1])
+      end
+      -- `\ ` can be a separator: a folder ` x` in `My` keeps what the backslash says
+      if vim.fn.has("win32") == 1 then
+        print("n/a  Windows allows no comparison of a name that begins with a blank here")
+        return
+      end
+      H.mkdir(root .. "/notes/My/ Folder")
+      local _, offered = gf(root, "My\\ Folder", "Folder")
+      H.truthy(offered ~= "notes/My Folder", "the folder that the separator names")
     end
-    -- `\ ` can be a separator: a folder ` x` in `My` keeps what the backslash says
-    if vim.fn.has("win32") == 1 then
-      print("n/a  Windows allows no comparison of a name that begins with a blank here")
-      return
-    end
-    H.mkdir(root .. "/notes/My/ Folder")
-    local _, offered = gf(root, "My\\ Folder", "Folder")
-    H.truthy(offered ~= "notes/My Folder", "the folder that the separator names")
-  end)
+  )
 end
