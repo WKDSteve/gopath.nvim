@@ -27,7 +27,7 @@ Optional, each detected at runtime and degrading to nothing when absent:
 | A Tree-sitter parser for the filetype | Strongly recommended — the Treesitter phase reads the node under the cursor instead of guessing at the line. gopath only uses Neovim's built-in `vim.treesitter`; [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) is merely one way to install parsers Neovim does not bundle (run `:checkhealth gopath` from a buffer of that filetype to see whether it has one) |
 | An LSP client | The first and most certain phase of the pipeline |
 | `git` | Looks up and opens the commit behind a commit hash under the cursor |
-| [ui.nvim](https://github.com/WKDSteve/ui.nvim) | `ui.kit.confirm`/`ui.kit.select` back the directory prompt and the fuzzy-alternate/multi-match pickers -- falling back to `vim.ui.select` when absent (the create-on-missing dialog itself ships with lib.nvim) |
+| [ui.nvim](https://github.com/WKDSteve/ui.nvim) | `ui.kit.confirm`/`ui.kit.select` back the directory prompt and the fuzzy-alternate/multi-match pickers -- falling back to `vim.ui.select` when absent (the create-on-missing dialog itself ships with lib.nvim). The PDF and image choosers have no fallback: without ui.nvim the file goes to the system viewer |
 
 The CLI tools are declared in [docs/install.json](install.json) and read
 by lib.nvim's
@@ -53,22 +53,18 @@ plugin's own spec with `deps_popup = false`, or globally with
 }
 ```
 
-> **A lazy-load trigger is required, not optional.** `event = "VeryLazy"`
-> above is the simplest one, but `cmd`, `keys`, `ft`, or `lazy = false` all
-> work equally well. With an `opts = {...}` table and no trigger at all,
-> lazy.nvim never sources the plugin — `setup()` is simply never called, no
-> keymaps or commands are registered, and **no error is shown**: `gP` does
-> nothing and even `:checkhealth gopath` is "not found" because the plugin
-> was never loaded in the first place. If you use a `config = function()
-> require("gopath").setup({...}) end` form instead of `opts`, the same rule
-> applies — a trigger is still required for lazy.nvim to ever call it.
+> **Give the spec a load trigger if your plugins are lazy by default.**
+> `event = "VeryLazy"` above is the simplest one; `cmd`, `keys`, `ft`, or
+> `lazy = false` work too. lazy.nvim loads a plugin without any trigger at
+> startup, but not when your lazy.nvim setup has `defaults = { lazy = true }`
+> (or gopath is only listed as a dependency): then it is never sourced,
+> `setup()` is never called, and **no error is shown** — `gP` does nothing and
+> even `:checkhealth gopath` is "not found".
 
 > **`lib.nvim`** is now **required**: the `:Gopath` command layer is built on
-> `lib.nvim.bindings.usercmd.composer`, which registers unconditionally. It also
-> provides cross-platform separator handling (forward-slash canonicalization
-> internally, OS-native paths when opening files) — that integration still
-> degrades to built-in fallbacks if lib.nvim is somehow missing, but
-> `:Gopath` itself will fail to register without it. The `ui.kit.confirm`
+> `lib.nvim.bindings.usercmd.composer`; keymaps, autocommands and the
+> create-on-missing dialog come from lib.nvim too, so `setup()` fails with an
+> error without it. The `ui.kit.confirm`
 > directory prompt and the fuzzy-alternate/multi-match pickers are a
 > separate, optional dependency on [ui.nvim](https://github.com/WKDSteve/ui.nvim),
 > falling back to `vim.ui.select` when it is absent.
@@ -92,10 +88,8 @@ use {
 
 ## Optional integrations
 
-`lib.nvim` is also used for cross-platform path separators and notify
-styling — those integrations fall back to built-ins if lib.nvim is somehow
-missing, even though the `:Gopath` command layer itself will not register
-without it (see [Requirements](#requirements)). The `ui.kit.confirm`
+`lib.nvim` is not one of them: it is required (see
+[Requirements](#requirements)). The `ui.kit.confirm`
 directory prompt and the fuzzy-alternate/multi-match pickers come
 from [ui.nvim](https://github.com/WKDSteve/ui.nvim) instead, falling
 back to `vim.ui.select` when it is absent.

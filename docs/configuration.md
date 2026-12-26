@@ -31,7 +31,8 @@ require("gopath").setup({
   tailsearch = {
     enable           = true,
     max_components   = 6,       -- number of trailing path segments to try
-    ask_on_ambiguous = true,    -- show vim.ui.select when multiple matches
+    ask_on_ambiguous = true,    -- the probe asks (picker) when several files match;
+                                -- the open keymaps take the shortest path
     roots            = nil,     -- nil = auto: bufdir→cwd→git root→stdpaths (docs/cache.md, "Live fallback search")
     limit            = 100,     -- max files returned per root
   },
@@ -215,7 +216,8 @@ require("gopath").setup({
     probe         = "<leader>pp",  -- n + v mode
   },
 
-  -- User commands (false = all disabled; individual keys = false to skip)
+  -- User commands (false = all disabled, `:Gopath` included; an individual
+  -- key = false only drops that `:GopathX` alias, not the `:Gopath` subcommand)
   commands = {
     resolve = true,
     open    = true,

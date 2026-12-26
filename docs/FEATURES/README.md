@@ -1,8 +1,9 @@
 # Features
 
 gopath.nvim resolves symbols, `require()` paths, and arbitrary file
-references under your cursor through a multi-phase pipeline — LSP →
-Treesitter → whole-line extraction → suffix search → fuzzy alternate — and
+references under your cursor through a multi-phase pipeline — direct
+references and file paths (whole-line extraction included) → LSP →
+Treesitter → builtin → suffix search → fuzzy alternate — and
 opens the file at the referenced line. See the [project README](../../README.md)
 for install/quickstart, or the [documentation index](../README.md) for deep
 dives into individual subsystems (`resolution.md`, `cache.md`,

@@ -244,14 +244,16 @@ precomputed once per index in `state.norm`, not derived per lookup):
    prefix is recovered.
 2. **Sequential part match** — every segment of the candidate appears **in
    order** inside the indexed path (not necessarily contiguous). This is the
-   "≥ N matching folders in sequence" heuristic: it tolerates a partial leading
-   segment (e.g. the `...a` fragment left of `AppData`).
+   "≥ N matching folders in sequence" heuristic: it tolerates folders the text
+   left out. Segments are compared whole, so a partial leading segment (the
+   `...a` fragment left of `AppData`) matches neither way; the shorter
+   candidates leave it behind.
 
 The **longest** candidate that produces any hit wins, so the result is as
 specific as possible and we never fall through to a bare `win.lua` that matches
 half the disk. If several files match the winning candidate, the **shortest**
-absolute path is preferred (`pick_best`), and commands may present a
-`vim.ui.select` picker (`ask_on_ambiguous`).
+absolute path is preferred (`pick_best`). Only the probe (`<leader>pp`,
+`:Gopath probe`) presents a picker instead (`ask_on_ambiguous`).
 
 
 ---
@@ -381,7 +383,8 @@ limit) — see the [configuration.md](configuration.md).
 | `:Gopath cache info` | `:GopathCacheInfo` | Show indexed file count, last-built time, staleness |
 | `:Gopath cache add-root <dir>` | `:GopathCacheAddRoot <dir>` | Add a scan root and rebuild |
 
-`g?` (`:GopathDebug`) also prints cache stats for the path under the cursor.
+`g?` (`:GopathDebug`) also prints the cache statistics, along with what was
+resolved under the cursor.
 
 ---
 

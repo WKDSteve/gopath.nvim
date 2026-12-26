@@ -28,19 +28,21 @@ Checks:
   values that did not fit their option — each falls back to its default
   instead of being silently ignored or breaking gopath at some later call
 - Truncated path cache status
+- The optional plugins (open.nvim, tasks.nvim, lib.nvim/ui.nvim, filetree.nvim,
+  pdfport.nvim, images.nvim) and which language resolvers are enabled
 
 ---
 
 ## Troubleshooting
 
 ### `gP` does nothing (and `:checkhealth gopath` / `:Gopath` don't even exist)
-This means gopath.nvim was never loaded at all — with lazy.nvim, an `opts =
-{...}` table with no `event`/`cmd`/`keys`/`ft` trigger and no `lazy = false`
-is never sourced. There is no error: the plugin manager simply never calls
-`require("gopath").setup(...)`, so no keymaps, no commands, nothing.
-**A lazy-load trigger (`event = "VeryLazy"` is the simplest one) or `lazy =
-false` in the plugin spec is required**, not optional — see
-[docs/installation.md](./installation.md).
+This means gopath.nvim was never loaded at all. With lazy.nvim that happens
+when the spec has no `event`/`cmd`/`keys`/`ft` trigger and no `lazy = false`
+while your setup makes plugins lazy by default (`defaults = { lazy = true }`,
+or gopath is only listed as a dependency). There is no error: the plugin
+manager simply never calls `require("gopath").setup(...)`, so no keymaps, no
+commands, nothing. Add `event = "VeryLazy"` (the simplest trigger) or `lazy =
+false` — see [docs/installation.md](./installation.md).
 
 ### `gP` does nothing (but `:Gopath debug` / `:checkhealth gopath` work)
 1. `:Gopath debug` — shows what the resolver found (or why it failed)
@@ -58,5 +60,6 @@ false` in the plugin spec is required**, not optional — see
 - Check that `truncated.live_search_fallback` is not `false`
 
 ### Multiple matches / wrong file opened
-- `tailsearch.ask_on_ambiguous = true` (default) shows `vim.ui.select`
+- The open keymaps take the shortest matching path without asking; the probe
+  (`<leader>pp`) shows a picker (`tailsearch.ask_on_ambiguous = true`, default)
 - Set `tailsearch.roots` explicitly to narrow the search scope

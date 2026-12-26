@@ -97,10 +97,9 @@ before, through
 on the `gopath-alternates` namespace.
 
 The pass runs in `alternate/init.lua`'s `present()`, which is where both entry
-points meet — `try_resolve` and the truncated-path route that arrives with
-pre-built matches. Reordering in the matcher instead would have covered only
-the first and ranked the same file two different ways depending on how the
-dialog was reached.
+points meet — `try_resolve` and `try_resolve_with_matches` (for callers that
+arrive with pre-built matches; nothing in the plugin calls it at the moment).
+Reordering in the matcher instead would have covered only the first.
 
 **The cap is the design.** The bonus is
 `max_bonus × score / (score + K)` with `K` set to one fresh visit's worth of

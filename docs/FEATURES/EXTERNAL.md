@@ -2,8 +2,10 @@
 
 ## External file opening
 
-Images, PDFs, and other media files resolved by gopath open automatically
-in the system default application instead of as a text buffer.
+Images, PDFs, and other media files resolved by gopath are handed to the
+system default application instead of being opened as a text buffer. For PDFs
+and images a chooser comes first when pdfport.nvim or images.nvim (and
+ui.nvim) are installed, see [Opening](../resolution.md#opening-window-placement-jump-externals).
 `opts.external.extensions` extends the built-in extension list (does not
 replace it).
 
@@ -60,7 +62,8 @@ viewer, a PDF reader); `gM` shows *where* the file lives instead of launching
 anything. It takes priority over the external-app heuristic, so `gM` on an
 image reveals it in Explorer/Finder rather than launching an image viewer.
 A resolved-but-missing path is not offered through create-on-missing here —
-`gM` warns instead, since there is nothing on disk yet to reveal.
+when the suffix search and the fuzzy alternate find nothing either, `gM` warns,
+since there is nothing on disk yet to reveal.
 
 - **Module:** `external/helpers/revealer.lua`, backed by
   [lib.nvim's `cross.reveal_in_fm`](https://github.com/WKDSteve/lib.nvim)

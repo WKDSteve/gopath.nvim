@@ -35,14 +35,15 @@ Every resolver returns a `GopathResult` (or `nil`):
 |-------|---------|
 | `path` | Absolute path, **forward-slash canonical** internally |
 | `range` | `{ line, col }` to jump to, or `nil` |
-| `kind` | `"file"`: a plain path (found or not); `"module"`: a language module a require/import resolver found; `"field"`: a member inside a module; `"help"`, `"url"`, `"commit"` |
+| `kind` | `"file"`: a plain path (found or not); `"module"`: a language module a require/import resolver found; `"field"`: a member inside a module; `"help"`, `"url"`, `"commit"`, `"commit_file"` (a file as of a commit) |
 | `source` | Which resolver produced it (debugging) |
 | `confidence` | `0–1`; higher wins earlier |
 | `exists` | Whether the path was confirmed on disk |
 
-`confidence` and `exists` drive the orchestration: a confident, existing hit is
-returned immediately; a low-confidence or non-existent result is held as a
-fallback so later phases can improve on it.
+`confidence` and `exists` decide what happens to the `<cfile>` hit of phase 3:
+a confident, existing one is returned immediately; a low-confidence or
+non-existent one is held as a fallback so later phases can improve on it. Every
+other phase ends the pipeline with the first result it returns.
 
 ---
 
@@ -217,13 +218,15 @@ top-level entry can be hidden by a stale index, and four signals cover that:
    a chooser — *System app* (first; it's the exception, so it stays one
    keystroke away), *Buffer*, *Float*, *Terminal*. "System app" goes through
    gopath's own opener, so it behaves identically with or without pdfport.
-   Without pdfport, nothing changes: straight to the system viewer, no dialog.
+   Without pdfport, or without ui.nvim (the chooser is its `ui.kit.select`),
+   nothing changes: straight to the system viewer, no dialog.
    Configure via `external.pdf = { picker = true, default = "system" }`.
    **Images** (png, jpg, gif, webp, bmp, svg) work the same way through
    [`gopath.external.images`](../lua/gopath/external/images.lua) with
    [images.nvim](https://github.com/WKDSteve/images.nvim): *System app* first,
    then *inline* (`images.show`) and *zen* (`images.zen`); configure via
-   `external.images = { picker, default, optout }`.
+   `external.images = { picker, default, optout }`. This chooser needs ui.nvim
+   too.
 2. A non-existent path is offered for creation via
    [`gopath.create`](../lua/gopath/create.lua) (`create_on_missing`, see
    below) instead of just reporting `File not found`. On confirmation the
