@@ -25,7 +25,10 @@ return function(H)
     local asked = {}
     kit.set_dialog_hook(function(kind, opts)
       if kind ~= "confirm" then return false end
-      asked[#asked + 1] = { question = opts.question, choices = opts.choices, title = opts.title }
+      local choices = opts.choices
+      -- lib.nvim asks with a `vim.fn.confirm` string since 82339073, with a list before: the labels without their `&`
+      if type(choices) == "string" then choices = vim.split((choices:gsub("&", "")), "\n") end
+      asked[#asked + 1] = { question = opts.question, choices = choices, title = opts.title }
       return true, answer
     end)
     local ok, err = pcall(fn)
