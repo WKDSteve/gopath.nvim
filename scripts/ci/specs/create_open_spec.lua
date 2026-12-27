@@ -14,6 +14,14 @@ return function(H)
 
   local create = require("gopath.create")
 
+  ---The labels of a dialog's `choices`: a list, or the `vim.fn.confirm` string with its `&` marks.
+  ---@param choices string[]|string
+  ---@return string[]
+  local function labels(choices)
+    if type(choices) == "table" then return choices end
+    return vim.split((choices:gsub("&", "")), "\n", { plain = true })
+  end
+
   ---Answer lib.nvim's modal dialogs (`kit.confirm`, which backs
   ---`ui.kit.create_on_missing`) without a window: `answer` is a button label or
   ---nil (dismissed). Runs `fn`, then lets the scheduled answer be delivered.
@@ -25,7 +33,8 @@ return function(H)
     local asked = {}
     kit.set_dialog_hook(function(kind, opts)
       if kind ~= "confirm" then return false end
-      asked[#asked + 1] = { question = opts.question, choices = opts.choices, title = opts.title }
+      asked[#asked + 1] =
+        { question = opts.question, choices = labels(opts.choices), title = opts.title }
       return true, answer
     end)
     local ok, err = pcall(fn)
@@ -126,6 +135,34 @@ return function(H)
       H.falsy(called, "nothing was opened")
       H.eq(vim.fn.filereadable(dir .. "/declined.lua"), 0, "and nothing was written")
       H.match(H.notify_text(notes), "File not created")
+    end)
+  end)
+
+  H.check("offer: in the dialog, c is Cancel and creates nothing", function()
+    H.config_sandbox(function(c)
+      c.setup({ create_on_missing = { enable = true, confirm = true } })
+      local dir = H.tmpdir()
+      local confirm = require("lib.nvim.ui.kit.confirm")
+      -- ui.nvim's kit is lib.nvim's under another name: the directory prompt goes there
+      H.with_modules({
+        ["ui.kit"] = { confirm = confirm.open },
+      }, function()
+        local fresh = require("gopath.create")
+        -- a path with a `$` and a folder are asked about by gopath itself, any other by lib.nvim's dialog
+        for _, path in ipairs({ dir .. "/$new.lua", dir .. "/new.lua", dir }) do
+          local called = false
+          H.capture_notify(function()
+            fresh.offer({ path = path, exists = false }, function()
+              called = true
+            end)
+            H.truthy(confirm.is_open(), "asked: " .. path)
+            vim.api.nvim_feedkeys("c", "xt", false)
+            H.falsy(confirm.is_open(), "c answers: " .. path)
+          end)
+          H.falsy(called, path)
+          H.eq(#vim.fn.readdir(dir), 0, "nothing was written: " .. path)
+        end
+      end, { unload = { "gopath.create" } })
     end)
   end)
 
@@ -337,7 +374,7 @@ return function(H)
             end)
           end)
           H.truthy(asked, "ui.kit.confirm was used")
-          H.same(asked.choices, { "Create file in this folder", "Cancel" })
+          H.same(labels(asked.choices), { "Create file in this folder", "Cancel" })
           H.match(asked.question, "is a directory")
         end, { unload = { "gopath.create" } })
         H.fresh("gopath.create")
