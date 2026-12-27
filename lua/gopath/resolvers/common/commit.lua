@@ -71,17 +71,42 @@ function M.resolve()
   }
 end
 
+local C_ESCAPES = { a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v" }
+
+---A name as git writes it on a diff line: in C quotes when it has bytes git escapes (non-ASCII ones too, unless
+---`core.quotePath` is off), else bare, with a TAB behind it on the `---` / `+++` lines of a name that has a blank.
+---@param name string
+---@return string
+local function plain_name(name)
+  local quoted = name:match('^"(.*)"\t?$')
+  if not quoted then return (name:gsub("\t$", "")) end
+  return (
+    quoted:gsub("\\(.)(%d?%d?)", function(char, rest)
+      if char:match("%d") then return string.char(tonumber(char .. rest, 8) % 256) end
+      return (C_ESCAPES[char] or char) .. rest
+    end)
+  )
+end
+
 ---The path of a file line of `git show` / `git diff` output, with the side it names.
 ---@param line string
 ---@return string|nil path
 ---@return "new"|"old"|nil side
 local function file_of_line(line)
-  local _, new = line:match("^diff %-%-git a/(.-) b/(.+)$")
-  if new then return new, "new" end
-  new = line:match("^%+%+%+ b/(.+)$")
-  if new then return new, "new" end
-  local old = line:match("^%-%-%- a/(.+)$")
-  if old then return old, "old" end
+  local new = line:match('^diff %-%-git .* ("b/.*")$') or line:match('^diff %-%-git "?a/.- (b/.+)$')
+  if new then
+    local path = plain_name(new):match("^b/(.+)$")
+    if path then return path, "new" end
+    return nil, nil
+  end
+  local mark, name = line:match("^([-+][-+][-+]) (.+)$")
+  if mark == "+++" then
+    local path = plain_name(name):match("^b/(.+)$")
+    if path then return path, "new" end
+  elseif mark == "---" then
+    local path = plain_name(name):match("^a/(.+)$")
+    if path then return path, "old" end
+  end
   return nil, nil
 end
 
@@ -92,7 +117,8 @@ end
 local function deleted_in_commit(buf, path)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   for i, l in ipairs(lines) do
-    if l == ("--- a/" .. path) and lines[i + 1] == "+++ /dev/null" then return true end
+    local old, side = file_of_line(l)
+    if side == "old" and old == path and lines[i + 1] == "+++ /dev/null" then return true end
   end
   return false
 end
