@@ -605,7 +605,8 @@ Import statements (|gopath-config-mode|: "builtin" pass):
   - Java: import
 
 All filetypes (universal):
-  - File paths with :line:col, (line), +line
+  - File paths with :line:col, (line), (line,col), +line, [id] folder names
+    and percent-encoded Markdown link targets
   - Env var paths ($VAR, ${VAR})
   - Whole-line stacktrace extraction (linepath)
   - Suffix-based partial-path search (tailsearch)
