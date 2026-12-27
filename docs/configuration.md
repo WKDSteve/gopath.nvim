@@ -15,10 +15,37 @@ require("gopath").setup({
   order = { "lsp", "treesitter", "builtin" },
   lsp_timeout_ms = 200,
 
-  -- Language-specific resolvers. Enabled by default: lua, python, javascript,
-  -- javascriptreact, typescript, typescriptreact, rust, go, c, cpp, cs, zig, java
+  -- Language-specific resolvers, one entry per filetype. Your entry is merged
+  -- into the default one, so set only what you change.
+  --   enable           false (or `<filetype> = false`): no language resolver for
+  --                    this filetype; file paths, help tags etc. still work
+  --   resolvers        string[] allow-list of the built-in resolvers, nil = all.
+  --                    The names per filetype are the ones in the comments below.
+  --                    For lua, "chain" and "binding_index" only feed
+  --                    "symbol_locator"
+  --   custom_resolvers your own resolvers, tried before the built-in ones: each a
+  --                    table with `resolve()` returning a result or nil, or the
+  --                    name of a module returning such a table. Only the
+  --                    filetypes listed here run them
   languages = {
-    lua = { enable = true },
+    -- symbol_locator, require_path, value_origin, chain, binding_index, identifier_locator
+    lua             = { enable = true, resolvers = nil, custom_resolvers = nil },
+    -- import_path
+    python          = { enable = true, resolvers = nil, custom_resolvers = nil },
+    javascript      = { enable = true, resolvers = nil, custom_resolvers = nil },
+    javascriptreact = { enable = true, resolvers = nil, custom_resolvers = nil },
+    typescript      = { enable = true, resolvers = nil, custom_resolvers = nil },
+    typescriptreact = { enable = true, resolvers = nil, custom_resolvers = nil },
+    go              = { enable = true, resolvers = nil, custom_resolvers = nil },
+    zig             = { enable = true, resolvers = nil, custom_resolvers = nil },
+    java            = { enable = true, resolvers = nil, custom_resolvers = nil },
+    -- use_path
+    rust            = { enable = true, resolvers = nil, custom_resolvers = nil },
+    -- include_path
+    c               = { enable = true, resolvers = nil, custom_resolvers = nil },
+    cpp             = { enable = true, resolvers = nil, custom_resolvers = nil },
+    -- using_path
+    cs              = { enable = true, resolvers = nil, custom_resolvers = nil },
   },
 
   -- Whole-line path extraction (Phase 3.5)
