@@ -18,7 +18,11 @@ return function(H)
     local buf = H.line_at(line, anchor, { filetype = "markdown", name = root .. "/start.md" })
     local res
     H.config_sandbox(function(c)
-      c.setup({ tailsearch = { enable = false }, truncated = { enable = false }, languages = { markdown = false } })
+      c.setup({
+        tailsearch = { enable = false },
+        truncated = { enable = false },
+        languages = { markdown = false },
+      })
       res = require("gopath.resolve").resolve_at_cursor()
     end)
     vim.api.nvim_buf_delete(buf, { force = true })
