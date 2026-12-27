@@ -506,6 +506,32 @@ return function(H)
     end)
   end)
 
+  H.check("probe_selection: a $VAR folder can be revealed, a missing one cannot", function()
+    local dir = H.tmpdir()
+    H.mkdir(dir .. "/some folder")
+    local saved = vim.env.GOPATH_SPEC_DIR
+    vim.env.GOPATH_SPEC_DIR = dir
+    local ok, err = pcall(function()
+      for _, case in ipairs({
+        { name = "some folder", cmd = "explorer", exists = true },
+        { name = "some folder", cmd = "filetree", exists = true },
+        { name = "no folder", cmd = "explorer", exists = false },
+        { name = "some folder", cmd = "edit", exists = false },
+      }) do
+        local line = "$GOPATH_SPEC_DIR/" .. case.name
+        H.buf({ line })
+        vim.api.nvim_buf_set_mark(0, "<", 1, 0, {})
+        vim.api.nvim_buf_set_mark(0, ">", 1, #line - 1, {})
+        with_commands(nil, nil, function(commands, calls)
+          commands.probe_selection({ open_cmd = case.cmd, selection = true })
+          H.eq(calls.open[1].res.exists, case.exists, case.cmd .. " " .. case.name)
+        end)
+      end
+    end)
+    vim.env.GOPATH_SPEC_DIR = saved
+    if not ok then error(err, 0) end
+  end)
+
   H.check("probe_selection: each open_cmd maps onto a window mode", function()
     H.line_at("see a/b.lua now", "a/b", { filetype = "text" })
     local found = { kind = "file", path = "/found.lua", exists = true }
