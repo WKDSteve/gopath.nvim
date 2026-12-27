@@ -63,6 +63,46 @@ function M.extract_at_cursor(extra)
   return token
 end
 
+---Whether a segment of `path` is a name in square brackets: `[id]`, `[...slug].ts`, `[[...all]]`. `arr[i]` and `t[1]`
+---are none, nor is a word in brackets on its own (`[TODO]`).
+---@internal
+---@param path string
+---@return boolean
+local function has_bracketed_segment(path)
+  local segments = vim.split(path, "[/\\]+", { trimempty = true })
+  for _, segment in ipairs(segments) do
+    if segment:find("^%[%[?[^%[%]]+%]%]?%.%w[%w%.]*$") then return true end
+    if #segments > 1 and segment:find("^%[%[?[^%[%]]+%]%]?$") then return true end
+  end
+  return false
+end
+
+---The path at the cursor that has a folder or file named in square brackets, whole and with its location, or nil. The
+---brackets of a Markdown link or around the whole path are left out.
+---@param extra string|nil Further characters that belong to a path, for a set in a Lua pattern
+---@return string|nil
+function M.bracketed_at_cursor(extra)
+  local token = M.extract_at_cursor("%[%]" .. (extra or ""))
+  if not token then return nil end
+  token = token:gsub("^.*%]%(", ""):gsub("[%.,;:]+$", "")
+  local function count(sign)
+    return select(2, token:gsub("%" .. sign, ""))
+  end
+  while token:sub(1, 1) == "[" and count("[") > count("]") do
+    token = token:sub(2)
+  end
+  while token:sub(-1) == "]" and count("]") > count("[") do
+    token = token:sub(1, -2)
+  end
+  -- a pair around the whole path: `[app/[id].ts]`, `[[notes/a.md]]`
+  while token:find("^%b[]$") and token:find("[/\\%.]") do
+    token = token:sub(2, -2)
+  end
+  local path = require("gopath.util.location").parse_location(token).path
+  if path:find("://", 1, true) or not has_bracketed_segment(path) then return nil end
+  return token
+end
+
 ---Fallback to vim's <cfile>
 ---@return string|nil
 function M.expand_cfile()

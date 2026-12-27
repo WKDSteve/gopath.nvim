@@ -327,6 +327,12 @@ local function literal_names()
     -- `$obj.field` is as little a path as `obj.field`
     if looks_like_path((loc.path:gsub("%$", ""))) then add(loc) end
   end
+  local bracketed = require("gopath.providers.token").bracketed_at_cursor("$")
+  if bracketed then
+    local loc = LOC.parse_location(bracketed)
+    add(loc)
+    out[#out].bracketed = true
+  end
   return out
 end
 
@@ -362,7 +368,11 @@ end
 ---@return GopathWrittenPath[]
 function M.written()
   local out = literal_names()
-  local raw = P.expand_cfile()
+  local bracketed = vim.tbl_filter(function(name)
+    return name.bracketed
+  end, out)
+  -- what the token cuts out of such a path (`/page.tsx`, `id`) is another file
+  local raw = #bracketed == 0 and P.expand_cfile() or nil
   -- `lua/x.lua:3: message`, `see lua/x.lua.`: the sign behind the path belongs to the text
   local token = raw and parse_token((raw:gsub("[%.,;:]+$", "")))
   if token then out[#out + 1] = token end
@@ -388,6 +398,8 @@ function M.folder()
       end
     end
   end
+  local bracketed = TOKEN.bracketed_at_cursor("$")
+  if bracketed then names[#names + 1] = { path = bracketed, whole = true } end
   for _, signs in ipairs({ "#$%%'", "$%%'", "" }) do
     local token = TOKEN.extract_at_cursor(signs)
     -- a bare word is a word: a folder is written with a separator
@@ -465,6 +477,12 @@ function M.resolve()
   if escaped then return escaped end
   local literals = literal_names()
   local parsed = name_with_hash() or name_with_sign() or find_literal(literals)
+  if not parsed then
+    for _, name in ipairs(literals) do
+      -- not there: a part of it that the token cuts out is not what the text names
+      if name.bracketed then return missing_literal({ name }) end
+    end
+  end
   if not parsed then
     local folder = enclosed_folder()
     if folder then return folder end
