@@ -233,12 +233,8 @@ return function(H)
     H.truthy(#unc >= 1)
     H.eq(unc[1].path, [[\\server\share\file.txt]])
 
-    H.eq(#find.absolute_paths("relative/only.lua"), 1, "a relative path yields a bogus '/only.lua'")
-    H.eq(
-      find.absolute_paths("relative/only.lua")[1].path,
-      "/only.lua",
-      "harmless: it simply will not exist, and the real candidate comes from by_extension"
-    )
+    -- `/only.lua` below the working folder would be another file than `relative/only.lua`
+    H.same(find.absolute_paths("relative/only.lua"), {}, "a relative path holds no absolute one")
     H.same(find.absolute_paths("no slashes here"), {}, "nothing absolute")
     H.same(find.absolute_paths(""), {}, "empty line")
   end)
