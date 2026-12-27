@@ -103,6 +103,22 @@ return function(H)
     H.eq(shorten("cd /repos then"), "cd $REPOS_DIR then")
   end)
 
+  H.check("a separator behind a variable, bracket or sign is not a root", function()
+    for _, line in ipairs({
+      [[cd %USERPROFILE%\repos\x]],
+      [[${HOME}/repos/x]],
+      [[C:\Program Files (x86)\repos\x]],
+      [[C:\data [old]\repos\x]],
+      [[C:\c++\repos\x]],
+      [[C:\Andr]] .. "\195\169" .. [[\repos\x]],
+      "**/repos/x",
+    }) do
+      H.eq(shorten(line), line)
+    end
+    H.eq(shorten("\226\128\156/repos/x\226\128\157"), "\226\128\156$REPOS_DIR/x\226\128\157")
+    H.eq(shorten("[x](/repos/x)"), "[x]($REPOS_DIR/x)")
+  end)
+
   H.check("multiple occurrences, mixed case", function()
     local out, n = shorten("E:/repos/gopath.nvim and E:/REPOS/replacer.nvim")
     H.eq(out, "$REPOS_DIR/gopath.nvim and $REPOS_DIR/replacer.nvim")
