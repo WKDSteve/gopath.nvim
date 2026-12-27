@@ -222,6 +222,61 @@ local function folder_result(path)
   }
 end
 
+---The target of the Markdown link under the cursor that is percent-encoded (`my%20notes.md`), decoded and without its
+---anchor. nil for an address, and for a target without such a sign.
+---@internal
+---@return string|nil
+local function encoded_target()
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+  for from, inner, to in line:gmatch("()%b[](%b())()") do
+    if col >= from and col < to then
+      local target = vim.trim(inner:sub(2, -2))
+      target = target:match("^<([^>]*)>") or target:match("^%S+") or ""
+      target = target:gsub("#.*$", "")
+      if not target:find("%%%x%x") or target:find("^%a[%w+.-]*:") then return nil end
+      return (target:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+      end))
+    end
+  end
+  return nil
+end
+
+---The answer for such a link: the file of the decoded name, or that name as one that is not there. A file that is
+---called like the encoded text is found before this is asked.
+---@internal
+---@return GopathResult|nil
+local function decoded_link()
+  local name = encoded_target()
+  if not name or name:find("%c") then return nil end
+  name = CROSS.to_forward(name)
+  local file = on_disk(name, U.exists)
+  if not file then
+    local dir = on_disk(name, U.is_dir)
+    if dir then return folder_result(dir) end
+  end
+  local abs = file
+  if not abs then
+    abs = name
+    if not (abs:match("^[/~]") or CROSS.has_drive(abs)) then
+      abs = CROSS.to_forward(vim.fn.expand("%:p:h")) .. "/" .. abs
+    end
+    abs = vim.fs.normalize(abs, { expand_env = false })
+  end
+  return {
+    language = vim.bo.filetype or "text",
+    kind = "file",
+    path = abs,
+    range = nil,
+    chain = nil,
+    source = "builtin",
+    confidence = file and 0.75 or 0.3,
+    exists = file ~= nil,
+    written = not file and { { path = name, literal = true, whole = true } } or nil,
+  }
+end
+
 ---`My\ Folder/a.md:2`: a blank written with a backslash is part of the name. Only when something has that name, and
 ---nothing has the name that the backslash read as a separator gives (`My/ Folder/a.md`).
 ---@internal
@@ -476,7 +531,12 @@ function M.resolve()
   local escaped = escaped_name()
   if escaped then return escaped end
   local literals = literal_names()
-  local parsed = name_with_hash() or name_with_sign() or find_literal(literals)
+  local parsed = name_with_hash() or name_with_sign()
+  if not parsed then
+    local link = decoded_link()
+    if link then return link end
+  end
+  parsed = parsed or find_literal(literals)
   if not parsed then
     for _, name in ipairs(literals) do
       -- not there: a part of it that the token cuts out is not what the text names
