@@ -157,6 +157,19 @@ function M.by_extension(line)
   return out
 end
 
+---Whether the `/` at byte `at` can begin an absolute path: not one inside a relative path (`nothere/a.md`,
+---`$HOME/a.md`, `app/[id]/x`), whose rest would be looked for below the working folder, where another file of that name
+---may be. A compiler's `-I/usr/include` begins one.
+---@internal
+---@param line string
+---@param at integer
+---@return boolean
+local function begins_path(line, at)
+  local before = line:sub(1, at - 1)
+  if before == "" or before:find("[%s\"'`%(<=,|{;%[:>&*#]$") then return true end
+  return before:find("^%-%a$") ~= nil or before:find("%s%-%a$") ~= nil
+end
+
 ---Extract unix absolute (`/…`), Windows (`C:\…`), and UNC (`\\…`) paths.
 ---@param line string
 ---@return table[]
@@ -165,9 +178,17 @@ function M.absolute_paths(line)
   if not line or line == "" then return out end
   line = PATH.blank_signs(line)
 
-  for raw in line:gmatch("(/[%w%p\128-\255]+)") do
-    raw = strip_wrappers(raw)
-    out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
+  local pos = 1
+  while true do
+    local from, to = line:find("/[%w%p\128-\255]+", pos)
+    if not from then break end
+    if begins_path(line, from) then
+      local raw = strip_wrappers(line:sub(from, to))
+      out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
+      pos = to + 1
+    else
+      pos = from + 1
+    end
   end
   for raw in line:gmatch("([A-Za-z]:\\[%w%p\128-\255]+)") do
     raw = strip_wrappers(raw)
