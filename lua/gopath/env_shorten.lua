@@ -91,6 +91,19 @@ local function root_marker_len(line, pos)
   return m and #m or 0
 end
 
+---Whether the separator at `pos` goes on a path instead of starting one: behind a variable (`%USERPROFILE%\`,
+---`${HOME}/`), a folder name ending in a bracket or a sign (`Program Files (x86)\`), a glob (`**/`) or a letter outside
+---ASCII. Typographic signs (quotes, arrows, a no-break space) still stand before a root.
+---@internal
+---@param signed string The line with those signs blanked out, byte for byte
+---@param pos integer
+---@return boolean
+local function goes_on(signed, pos)
+  if pos == 1 or not signed:find("^[/\\]", pos) then return false end
+  local prev = signed:sub(pos - 1, pos - 1)
+  return prev:find("^[%%}%)%]+@#&*\128-\255]") ~= nil
+end
+
 ---Rewrite every root-relative occurrence of `segment` (e.g. "repos") in
 ---`line` to `$var_name`, trying every recognised root form. Case-insensitive
 ---on both the segment name and (on Windows) the drive letter, since path
@@ -106,10 +119,11 @@ local function shorten_segment(line, segment, var_name)
   local seg_len = #segment
   local repl = "$" .. var_name
 
+  local signed = require("gopath.util.path").blank_signs(line)
   local out, count, i, n = {}, 0, 1, #line
   while i <= n do
     local matched = false
-    if is_token_boundary(line, i) then
+    if is_token_boundary(line, i) and not goes_on(signed, i) then
       local root_len = root_marker_len(line, i)
       local seg_start = i + root_len
       local candidate = line:sub(seg_start, seg_start + seg_len - 1)
