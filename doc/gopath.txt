@@ -546,7 +546,9 @@ env_variable_resolution = { enable = true, ... }
     $VAR/path expansion and the shortening commands.
 
 languages = { lua = { enable = true }, ... }
-    Per-filetype language resolvers.
+    Per-filetype language resolvers. Each entry takes `enable`, `resolvers`
+    (allow-list of resolver names, nil = all) and `custom_resolvers` (your own,
+    tried first).
 
 which_key = true
     Label the probe keymap's prefix in which-key.nvim, when installed.
