@@ -256,9 +256,11 @@ local function encoded_target()
       target = target:match("^<([^>]*)>") or target:match("^%S+") or ""
       target = target:gsub("#.*$", "")
       if not target:find("%%%x%x") or target:find("^%a[%w+.-]*:") then return nil end
-      return (target:gsub("%%(%x%x)", function(hex)
-        return string.char(tonumber(hex, 16))
-      end))
+      return (
+        target:gsub("%%(%x%x)", function(hex)
+          return string.char(tonumber(hex, 16))
+        end)
+      )
     end
   end
   return nil
