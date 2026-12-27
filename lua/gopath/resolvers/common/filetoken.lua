@@ -365,6 +365,21 @@ local function enclosed_folder()
   return nil
 end
 
+---The path at the cursor that begins with `${NAME}/` or `%NAME%/` for a variable that is not set, or nil. Written so,
+---it is a variable and no folder alias (`$lib/x.ts` may be one), so what stands behind it is not the file meant.
+---@internal
+---@return string|nil
+local function unset_variable_path()
+  local token = require("gopath.providers.token").extract_at_cursor("%$%{%}%%")
+  if not token then return nil end
+  token = token:gsub("^.-([%$%%])", "%1", 1):gsub("[%.,;:]+$", "")
+  local name = token:match("^%${([%w_]+)}[/\\]") or token:match("^%%([%a_][%w_]*)%%[/\\]")
+  if not name then return nil end
+  local value = vim.env[name]
+  if value and value ~= "" then return nil end
+  return token
+end
+
 ---The file names under the cursor that the token cuts, whole:
 ---  * with a blank, `"docs/my notes.md"`, `[text](docs/my notes.md)`: only what encloses the name says where it begins.
 ---    An extension at its end is asked for, unless a file has that very name (`"my docs/LICENSE"`).
@@ -409,7 +424,13 @@ local function literal_names()
   if bracketed then
     local loc = LOC.parse_location(bracketed)
     add(loc)
-    out[#out].bracketed = true
+    out[#out].atomic = true
+  end
+
+  local unset = unset_variable_path()
+  if unset then
+    add(LOC.parse_location(unset))
+    out[#out].atomic = true
   end
   return out
 end
@@ -446,11 +467,11 @@ end
 ---@return GopathWrittenPath[]
 function M.written()
   local out = literal_names()
-  local bracketed = vim.tbl_filter(function(name)
-    return name.bracketed
+  local atomic = vim.tbl_filter(function(name)
+    return name.atomic
   end, out)
   -- what the token cuts out of such a path (`/page.tsx`, `id`) is another file
-  local raw = #bracketed == 0 and P.expand_cfile() or nil
+  local raw = #atomic == 0 and P.expand_cfile() or nil
   local token = raw and parse_cursor_token(raw)
   if token then out[#out + 1] = token end
   return vim.tbl_filter(function(name)
@@ -562,7 +583,7 @@ function M.resolve()
   if not parsed then
     for _, name in ipairs(literals) do
       -- not there: a part of it that the token cuts out is not what the text names
-      if name.bracketed then return missing_literal({ name }) end
+      if name.atomic then return missing_literal({ name }) end
     end
   end
   if not parsed then

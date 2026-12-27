@@ -89,6 +89,21 @@ local function name_in_list(list, at)
   return nil
 end
 
+---The module of an `import a.b, c.d as e` line that the cursor is on.
+---@internal
+---@param line string
+---@param col integer  1-based byte column
+---@return string|nil
+local function imported_module_at(line, col)
+  local _, pos = line:find("^%s*import%s+")
+  if not pos then return nil end
+  local list = line:sub(pos + 1):gsub("[#;].*$", "")
+  for from, entry, to in list:gmatch("()([^,]+)()") do
+    if col - pos >= from and col - pos < to then return entry:match("^%s*([%w_%.\128-\255]+)") end
+  end
+  return nil
+end
+
 ---The name that the cursor is on in the list of a `from … import …` line.
 ---@internal
 ---@param line string
@@ -182,6 +197,7 @@ function M.resolve()
   local line = H.current_line()
   local dotted, rel_dots, imported = parse_import(line)
   local name = imported_name_at(line, H.cursor_col())
+  if not rel_dots then dotted = imported_module_at(line, H.cursor_col()) or dotted end
   if not dotted and not rel_dots then
     local first
     first, name = open_import(line, H.cursor_col())

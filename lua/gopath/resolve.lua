@@ -9,6 +9,7 @@
 ---   2.5 Task id (<area>/<slug>) — through tasks.nvim, when it is installed;
 ---      only an id a vault knows, so a relative path is never taken for one.
 ---   2.7 File of a diff line in a gopath `git show` buffer; 2.8 commit hash (`a02ddae`, `repo@a02ddae`).
+---   2.9 `./a.js` imported by a TypeScript file: the a.ts it is compiled from.
 ---   3. Filetoken — high-confidence existing hit returned immediately;
 ---      low-confidence / non-existent result held as fallback.
 ---   3.5 Linepath — whole-line path extraction (when cascade enabled).
@@ -141,6 +142,18 @@ local STAGES = {
     name = "commit",
     run = function()
       return guarded_fn("gopath.resolvers.common.commit", "resolve")
+    end,
+  },
+  -- 2.9 `./a.js` imported by a TypeScript file is `a.ts`. Before filetoken, which opens a built a.js beside it.
+  {
+    name = "typescript_source",
+    enabled = function(cfg)
+      local lang = cfg.languages[vim.bo.filetype]
+      return vim.bo.filetype:find("^typescript") ~= nil
+        and not (lang == false or (type(lang) == "table" and lang.enable == false))
+    end,
+    run = function()
+      return guarded_fn("gopath.resolvers.javascript.import_path", "resolve_typescript_source")
     end,
   },
   -- 3. Filetoken: high-confidence existing hit returned immediately.

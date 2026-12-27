@@ -40,7 +40,7 @@
 ---@field col      integer|nil
 ---@field literal? boolean  The name holds a blank or a `$`; it is looked up whole
 ---@field whole?   boolean  Of a literal name: surely one name, so a new file may be called that
----@field bracketed? boolean The name has a segment in square brackets; no part of it stands for it
+---@field atomic?  boolean  Has a `[segment]` or an unset `${VAR}/`; no part of the name stands for it
 
 ---@class Resolver
 --- Interface every language-specific resolver module must satisfy.

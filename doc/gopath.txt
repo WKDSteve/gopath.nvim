@@ -597,6 +597,7 @@ Lua (full support):
 Import statements (|gopath-config-mode|: "builtin" pass):
   - Python: import / from ... import -> module file
   - JavaScript, TypeScript (and React): import / require specifiers
+    (in a TypeScript file `./a.js` is the a.ts it is compiled from)
   - Rust: mod and use crate:: / self:: / super::
   - Go: import paths -> a .go file of the package
   - C, C++: #include

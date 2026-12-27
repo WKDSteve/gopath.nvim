@@ -73,7 +73,12 @@ end
 ---@return string|nil dir
 local function locate_package_dir(import_path, root, module_path)
   -- 1. Inside the current module
-  if root and module_path and import_path:sub(1, #module_path) == module_path then
+  -- the module or a package below it: `example.com/foobar` is no part of the module `example.com/foo`
+  if
+    root
+    and module_path
+    and (import_path .. "/"):sub(1, #module_path + 1) == module_path .. "/"
+  then
     local rel = import_path:sub(#module_path + 1):gsub("^/", "")
     local dir = PATH.join(root, rel)
     if vim.fn.isdirectory(dir) == 1 then return dir end

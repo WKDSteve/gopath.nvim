@@ -44,6 +44,34 @@ local function parse_specifier(line)
   return nil
 end
 
+-- What a TypeScript file imports under a JavaScript name is the source that is compiled to it.
+local TS_SOURCES = {
+  [".js"] = { ".ts", ".tsx", ".d.ts" },
+  [".jsx"] = { ".tsx" },
+  [".mjs"] = { ".mts", ".d.mts" },
+  [".cjs"] = { ".cts", ".d.cts" },
+}
+
+---The TypeScript source of `joined` (`a.ts` for `a.js`) when the importing file is TypeScript, or nil.
+---@internal
+---@param joined string
+---@return string|nil abs
+local function typescript_source(joined)
+  local importer = vim.fn.expand("%:e")
+  local typescript = vim.bo.filetype:find("^typescript") ~= nil
+    or importer == "ts"
+    or importer == "tsx"
+    or importer == "mts"
+    or importer == "cts"
+  if not typescript then return nil end
+  local stem, ext = joined:match("^(.*)(%.[cm]?jsx?)$")
+  local sources = ext and TS_SOURCES[ext]
+  if not sources then return nil end
+  return H.first_existing(vim.tbl_map(function(source)
+    return stem .. source
+  end, sources))
+end
+
 ---Resolve a relative specifier (./… or ../…) against `base_dir`.
 ---@internal
 ---@param base_dir string
@@ -51,6 +79,10 @@ end
 ---@return string|nil abs
 local function resolve_relative(base_dir, spec)
   local joined = PATH.join(base_dir, spec)
+
+  -- `./a.js` in a TypeScript file is `a.ts`, also with a built a.js beside it
+  local source = typescript_source(joined)
+  if source then return source end
 
   -- Exact path (specifier already carries an extension)
   local exact = H.first_existing({ joined })
@@ -93,6 +125,28 @@ local function resolve_bare(spec)
   end
 
   return nil
+end
+
+---`./a.js` under the cursor in a TypeScript file, when there is the `a.ts` it is compiled from. Asked before the file
+---resolvers, which would take a built a.js at its word; nil for everything else.
+---@return GopathResult|nil
+function M.resolve_typescript_source()
+  local line = H.current_line()
+  local spec = parse_specifier(line)
+  if not spec or not spec:match("^%.%.?/") then return nil end
+  local from, to = line:find(spec, 1, true)
+  local col = H.cursor_col()
+  if not from or col < from or col > to then return nil end
+
+  local abs = typescript_source(PATH.join(H.current_file_dir(), spec))
+  if not abs then return nil end
+  return H.make_result({
+    language = vim.bo.filetype or "typescript",
+    path = abs,
+    exists = true,
+    kind = "module",
+    confidence = 0.8,
+  })
 end
 
 ---@return GopathResult|nil

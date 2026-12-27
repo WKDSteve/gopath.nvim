@@ -458,6 +458,7 @@ return function(H)
       "task_id",
       "commit_file",
       "commit",
+      "typescript_source",
       "filetoken",
       "linepath",
     }, "the order the header documents")
