@@ -2,7 +2,8 @@
 ---@brief Resolve Rust `use` / `mod` paths under the cursor into source files.
 ---@description
 --- Handles the project-local Rust path forms:
----   • `mod foo;`              → foo.rs or foo/mod.rs (relative to current file)
+---   • `mod foo;`              → foo.rs or foo/mod.rs (in the current module's folder: `x/` for `x.rs`,
+---                               beside a mod.rs, lib.rs, main.rs or a target of its own)
 ---   • `use crate::a::b`       → <crate-src>/a/b.rs or <crate-src>/a/b/mod.rs or <crate-src>/a.rs
 ---   • `use super::a`          → parent module directory
 ---   • `use self::a`           → current module directory
@@ -27,6 +28,23 @@ local function crate_src_dir()
     return src
   end
   return nil
+end
+
+---The folder that holds the modules of the current file: beside a `mod.rs`, `lib.rs`, `main.rs` and a target of its
+---own (`build.rs`, `src/bin/x.rs`, `tests/x.rs`), in `x/` for any other `x.rs`.
+---@internal
+---@return string
+local function module_dir()
+  local dir = H.current_file_dir():gsub("\\", "/")
+  local file = vim.fn.expand("%:t")
+  if file == "mod.rs" or file == "lib.rs" or file == "main.rs" or file == "build.rs" then
+    return dir
+  end
+  local folder = vim.fs.basename(dir)
+  if folder == "tests" or folder == "examples" or folder == "benches" or dir:find("/src/bin$") then
+    return dir
+  end
+  return PATH.join(dir, (file:gsub("%.rs$", "")))
 end
 
 ---Turn a `::`-separated module path into candidate files under `base`.
@@ -83,21 +101,25 @@ function M.resolve()
   local origin, segments = parse_line(H.current_line())
   if not origin or not segments then return nil end
 
+  ---The candidates of `origin` when the modules of the current file are in `dir`.
+  ---@param dir string
+  ---@return string[]
+  local function from(dir)
+    if origin == "mod" then
+      return { PATH.join(dir, segments[1] .. ".rs"), PATH.join(dir, segments[1], "mod.rs") }
+    end
+    if origin == "super" then dir = vim.fn.fnamemodify(dir, ":h") end
+    return segments_to_candidates(dir, segments)
+  end
+
   local abs
-  if origin == "mod" then
-    local dir = H.current_file_dir()
-    abs = H.first_existing({
-      PATH.join(dir, segments[1] .. ".rs"),
-      PATH.join(dir, segments[1], "mod.rs"),
-    })
-  elseif origin == "crate" then
+  if origin == "crate" then
     local src = crate_src_dir()
     if src then abs = H.first_existing(segments_to_candidates(src, segments)) end
-  elseif origin == "self" then
-    abs = H.first_existing(segments_to_candidates(H.current_file_dir(), segments))
-  elseif origin == "super" then
-    local parent = vim.fn.fnamemodify(H.current_file_dir(), ":h")
-    abs = H.first_existing(segments_to_candidates(parent, segments))
+  else
+    abs = H.first_existing(from(module_dir()))
+    -- a crate root of another name (`[lib] path`) has its modules beside it; it has no `super`
+    if not abs and origin ~= "super" then abs = H.first_existing(from(H.current_file_dir())) end
   end
 
   if not abs then return nil end
