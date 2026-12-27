@@ -105,6 +105,27 @@ local function parse_token(raw)
   return { path = path, line = parsed.line, col = parsed.col }
 end
 
+---The token at the cursor, parsed, without the sign behind it that belongs to the text: `a.lua:3:2: message`,
+---`see a.lua.`, and the `(3,2)` of a compiler message, at whose comma the token ends.
+---@internal
+---@param raw string
+---@return { path:string, line:integer|nil, col:integer|nil }|nil
+local function parse_cursor_token(raw)
+  local token = raw:gsub("[,;:]+$", ""):gsub("([^%./\\])%.$", "%1")
+  local head, lnum = token:match("^(.-)%((%d+)$")
+  if head and head ~= "" then
+    local col = vim.api.nvim_get_current_line():match(vim.pesc(token) .. ",%s*(%d+)%)")
+    if col then
+      local parsed = parse_token(head)
+      if parsed then
+        parsed.line, parsed.col = tonumber(lnum), tonumber(col)
+      end
+      return parsed
+    end
+  end
+  return parse_token(token)
+end
+
 ---The file under the cursor whose name holds a `#` (`a#b.md`): the token stops there, since `#b` is an anchor
 ---in most links. Taken only when a file has that very name.
 ---@internal
@@ -428,8 +449,7 @@ function M.written()
   end, out)
   -- what the token cuts out of such a path (`/page.tsx`, `id`) is another file
   local raw = #bracketed == 0 and P.expand_cfile() or nil
-  -- `lua/x.lua:3: message`, `see lua/x.lua.`: the sign behind the path belongs to the text
-  local token = raw and parse_token((raw:gsub("[%.,;:]+$", "")))
+  local token = raw and parse_cursor_token(raw)
   if token then out[#out + 1] = token end
   return vim.tbl_filter(function(name)
     return not (name.path:match("^[/\\~]") or CROSS.has_drive(name.path))
@@ -549,7 +569,7 @@ function M.resolve()
   end
   if not parsed then
     local raw = P.expand_cfile()
-    parsed = raw and parse_token(raw)
+    parsed = raw and parse_cursor_token(raw)
   end
   if not parsed then return missing_literal(literals) end
 
