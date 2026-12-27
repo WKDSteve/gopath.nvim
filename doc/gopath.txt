@@ -164,10 +164,30 @@ Individual alias commands (backward compatibility):
   :GopathDebug                -> :Gopath debug           *:GopathDebug*
   :GopathCheck                -> :Gopath check           *:GopathCheck*
   :GopathResolve              -> :Gopath debug           *:GopathResolve*
-  :GopathProbe[!]             -> :Gopath probe  (! = split) *:GopathProbe*
+  :GopathProbe[!] [mode]      -> :Gopath probe  (! = split) *:GopathProbe*
   :GopathCacheBuild           -> :Gopath cache build     *:GopathCacheBuild*
   :GopathCacheInfo            -> :Gopath cache info      *:GopathCacheInfo*
   :GopathCacheAddRoot {dir}   -> :Gopath cache add-root  *:GopathCacheAddRoot*
+
+Lua API, for custom keymaps and other plugins:             *gopath-api*
+
+  require("gopath").setup({opts})
+  require("gopath").resolve({opts})       result under the cursor, nothing is
+                                        opened; returns result, err
+  require("gopath").resolve_text({text})  a $VAR/... reference or a URL, else
+                                        nil
+  require("gopath").resolve_line({text}, {opts})
+                                        a path on a line of text; opts: dir,
+                                        shares (also paths on another
+                                        computer)
+  require("gopath").shorten_path({abs})   "$VAR/..." form and the variable name,
+                                        or nil
+  require("gopath").commands              goto_at_cursor({kind}), kind: "edit",
+                                        "window", "vsplit", "tab",
+                                        "explorer" or "filetree"
+
+The entries of the right-click menu for other hosts:
+require("gopath.integrations.menu").items().
 
 ==============================================================================
 6. RESOLUTION PIPELINE                                     *gopath-pipeline*
