@@ -229,6 +229,9 @@ function M.resolve()
   -- Do NOT use P.expand_cfile() here: vim.fn.expand() would resolve $VAR
   -- relative to cwd before we can intercept it.
   local raw = raw_token_at_cursor()
+  -- `$VAR/app/[id]/page.tsx`: brackets delimit a link, unless they are a folder's name
+  local bracketed = require("gopath.providers.token").bracketed_at_cursor("%$%{%}")
+  if bracketed and bracketed:find("^%$") then raw = bracketed end
   if not raw then return nil end
 
   return resolve_raw(raw)
