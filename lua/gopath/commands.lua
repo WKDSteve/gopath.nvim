@@ -492,6 +492,16 @@ function M.probe_selection(opts)
 
   local direct = require("gopath.resolve_selection").resolve_text(raw)
   if direct then
+    -- A reveal takes a folder too, and `exists` answers for files only.
+    local reveals = open_mode == "explorer" or open_mode == "filetree"
+    if
+      reveals
+      and direct.kind == "file"
+      and direct.exists == false
+      and require("gopath.util.path").is_dir(direct.path)
+    then
+      direct = vim.tbl_extend("force", direct, { exists = true })
+    end
     open_for_kind(direct, open_mode)
     return
   end
