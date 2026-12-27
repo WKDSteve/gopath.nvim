@@ -108,6 +108,19 @@ do
   end
 end
 
+---The buttons of a dialog as lib.nvim reads them in `vim.fn.confirm` form, with "c" for Cancel. From a list every button
+---gets its first free letter, and "c" then picked the first one, which creates the file.
+---@internal
+---@param choices string[]
+---@return string
+local function buttons(choices)
+  local out = {}
+  for i, label in ipairs(choices) do
+    out[i] = label == create_on_missing.CANCEL and "&" .. label or label
+  end
+  return table.concat(out, "\n")
+end
+
 ---Ask the user to pick one of `choices` (button dialog via ui.kit, or
 ---vim.ui.select when ui.kit is unavailable).
 ---@internal
@@ -119,7 +132,7 @@ local function ask(question, choices, on_choice)
   if kit then
     kit.confirm({
       question = question,
-      choices = choices,
+      choices = buttons(choices),
       default = 1,
       on_answer = on_choice,
     })
@@ -167,7 +180,7 @@ local function ask_for_literal(path, on_answer)
   confirm.open({
     question = question,
     title = "gopath: file not found",
-    choices = choices,
+    choices = buttons(choices),
     default = 1,
     on_answer = function(choice)
       on_answer(
