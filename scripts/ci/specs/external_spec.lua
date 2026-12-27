@@ -143,6 +143,32 @@ return function(H)
     H.fresh("gopath.external.helpers.opener")
   end)
 
+  H.check("opener: open.nvim gets an address as it stands, not behind 'path='", function()
+    local calls = {}
+    H.with_modules({
+      open = {
+        open = function(_, arg)
+          calls[#calls + 1] = arg
+        end,
+      },
+    }, function()
+      local opener = require("gopath.external.helpers.opener")
+      -- behind `path=` open.nvim would put the value of the variable into the address
+      local addresses = {
+        "https://example.invalid/?k=$HOME&v=%PATH%",
+        "mailto:a@example.invalid?subject=%USERNAME%",
+        "www.example.invalid/$HOME",
+      }
+      for i, address in ipairs(addresses) do
+        H.eq(opener.open_with_system(address), true)
+        H.eq(calls[i], address)
+      end
+      opener.open_with_system("C:/docs/$HOME.pdf")
+      H.eq(calls[#addresses + 1], "path=C:/docs/$HOME.pdf", "a path keeps the argument of a file")
+    end, { unload = { "gopath.external.helpers.opener" } })
+    H.fresh("gopath.external.helpers.opener")
+  end)
+
   H.check("opener: a throwing open.nvim falls through to the built-in chain", function()
     local lib_calls = {}
     H.with_modules({

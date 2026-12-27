@@ -167,6 +167,18 @@ local function refused_link(target)
   return nil
 end
 
+---How `target` is handed to open.nvim. A file goes as `path=`. An address (`https:`, `mailto:`, `www.`; one letter is a
+---drive) goes as it stands: behind `path=` open.nvim expands `$NAME` and `%NAME%` in it, which would put the value of an
+---environment variable into the address a text names.
+---@internal
+---@param target string
+---@return string
+local function open_nvim_scope(target)
+  local address = target:match("^%a[%w+.-]+:") or target:match("^www%.")
+  if address and not vim.uv.fs_stat(target) then return target end
+  return "path=" .. target
+end
+
 ---Open a file or URL with the system's default application.
 ---@param path string File path or URL
 ---@return boolean success True if opener was invoked
@@ -183,7 +195,7 @@ function M.open_with_system(path)
   if open_nvim then
     -- open() reports a failed handler as `false, err` without throwing; nil means its picker took
     -- the choice over and opens later, which counts as handled.
-    local ok, opened, why = pcall(open_nvim.open, "default", "path=" .. path)
+    local ok, opened, why = pcall(open_nvim.open, "default", open_nvim_scope(path))
     if ok and opened ~= false then return true end
     local reason = ok and (why or "no handler opened it") or opened
     LOG.warn(
