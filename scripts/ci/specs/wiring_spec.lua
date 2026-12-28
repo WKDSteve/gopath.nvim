@@ -891,7 +891,9 @@ return function(H)
       local health_buf = vim.fn.bufnr("health://")
       if health_buf < 0 then return "" end
       -- Neovim 0.13 runs the checks in a task; the filetype is set once the report is written.
-      vim.wait(10000, function() return vim.bo[health_buf].filetype == "checkhealth" end, 10)
+      vim.wait(10000, function()
+        return vim.bo[health_buf].filetype == "checkhealth"
+      end, 10)
       return table.concat(vim.api.nvim_buf_get_lines(health_buf, 0, -1, false), "\n")
     end)
   end
