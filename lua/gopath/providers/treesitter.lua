@@ -50,7 +50,13 @@ end
 ---@return { capture: string, lang: string, metadata: table }[]
 function M.captures_at_pos(row, col)
   if not has_ts() then return {} end
-  local ok, list = pcall(vim.treesitter.get_captures_at_pos, 0, row, col)
+  local ok, list
+  -- Neovim 0.13 has `get_captures(buf, {row, col})` and deprecates the older name, which 0.11 and 0.12 only have.
+  if vim.treesitter.get_captures then
+    ok, list = pcall(vim.treesitter.get_captures, 0, { row, col })
+  else
+    ok, list = pcall(vim.treesitter.get_captures_at_pos, 0, row, col)
+  end
   if ok and type(list) == "table" then return list end
   return {}
 end

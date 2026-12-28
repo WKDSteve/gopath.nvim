@@ -177,7 +177,7 @@ return function(H)
       }
       H.buf({ "local x = 1" }, { filetype = "lua" })
       H.with_modules({ ["nvim-treesitter.ts_utils"] = ts_utils }, function()
-        H.with_field(vim.treesitter, "get_captures_at_pos", function()
+        H.with_field(vim.treesitter, vim.treesitter.get_captures and "get_captures" or "get_captures_at_pos", function()
           error("core failed", 0)
         end, function()
           H.same(TSP.captures_at_pos(0, 6), {}, "a core failure answers an empty list")
