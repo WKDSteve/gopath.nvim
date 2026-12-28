@@ -56,13 +56,13 @@ return function(H)
     H.write(real .. "/a.lua", { "on disk" })
     H.write(root .. "/other/a.lua", { "another a" })
     local buf = vim.fn.bufadd(link .. "/a.lua")
+    vim.fn.bufload(buf) -- before the link: Neovim 0.13 raises E812 for a name that leads elsewhere now
     local linked, why = vim.uv.fs_symlink(real, link, { dir = true, junction = true })
     if not linked then
       print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
       vim.api.nvim_buf_delete(buf, { force = true })
       return
     end
-    vim.fn.bufload(buf)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "unsaved" })
     local lines = require("gopath.util.file_lines")
     for _, path in ipairs({ real .. "/a.lua", link .. "/a.lua" }) do
