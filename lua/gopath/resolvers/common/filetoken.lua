@@ -123,7 +123,15 @@ local function parse_cursor_token(raw)
       return parsed
     end
   end
-  return parse_token(token)
+  local parsed = parse_token(token)
+  -- `File "a.py", line 3`, as Python writes it
+  if parsed and not parsed.line then
+    local named = vim.api.nvim_get_current_line():match(vim.pesc(token) .. "[\"'], line (%d+)")
+    if named then
+      parsed.line, parsed.col = tonumber(named), 1
+    end
+  end
+  return parsed
 end
 
 ---The file under the cursor whose name holds a `#` (`a#b.md`): the token stops there, since `#b` is an anchor
@@ -187,7 +195,7 @@ end
 
 ---The texts that enclose the cursor, without the signs around them.
 ---@internal
----@return { text: string, from: integer }[]  `from` is where the opening sign stands
+---@return { text: string, from: integer, to: integer }[]  `from` is where the opening sign stands, `to` is behind the closing one
 local function enclosed_at_cursor()
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2] + 1
@@ -195,7 +203,7 @@ local function enclosed_at_cursor()
   for _, pattern in ipairs(ENCLOSED) do
     for from, text, to in line:gmatch(pattern) do
       if col >= from and col < to then
-        out[#out + 1] = { text = vim.trim((text:gsub("^%((.*)%)$", "%1"))), from = from }
+        out[#out + 1] = { text = vim.trim((text:gsub("^%((.*)%)$", "%1"))), from = from, to = to }
       end
     end
   end
@@ -406,6 +414,9 @@ local function literal_names()
 
   for _, found in ipairs(enclosed_at_cursor()) do
     local loc = LOC.parse_location(found.text)
+    if not loc.line then
+      loc.line = tonumber(line:match("^, line (%d+)", found.to)) -- `File "my dir/a.py", line 3`
+    end
     if
       loc.path:find("%s")
       and (loc.path:find("%.%w+$") or on_disk(CROSS.to_forward(loc.path), U.exists))

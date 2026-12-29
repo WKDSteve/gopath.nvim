@@ -58,13 +58,16 @@ function M.resolve(text, opts)
   if not line or line == "" then return nil end
   local language = type(text) == "string" and "text" or (vim.bo.filetype or "text")
 
-  -- Collect candidates from all three heuristics
+  -- Collect candidates from all heuristics
   local raw = {}
   -- A caller's text that is nothing but `path:line[:col]` names one file, also
   -- when its path holds a blank (`C:\Users\John Smith\src\T.cs:42`, which a .NET
   -- frame of a log view becomes): the heuristics below split at blanks.
   local whole = type(text) == "string" and M.whole_location(text) or nil
   if whole then raw[#raw + 1] = whole end
+  for _, c in ipairs(find.quoted(line)) do
+    raw[#raw + 1] = c
+  end
   for _, c in ipairs(find.stack_patterns(line) or {}) do
     raw[#raw + 1] = c
   end

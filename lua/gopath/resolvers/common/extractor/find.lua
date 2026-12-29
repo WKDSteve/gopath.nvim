@@ -3,6 +3,7 @@
 
 local M = {}
 local helpers = require("gopath.resolvers.common.extractor.helpers")
+local TERMINATORS = require("gopath.resolvers.common.extractor.terminators")
 local PATH = require("gopath.util.path")
 local COMMON_EXTS = require("gopath.resolvers.common.extractor.common_extensions")
 
@@ -57,6 +58,8 @@ end
 
 ---@type table<string, string>  closing bracket → its opener
 local CLOSERS = { [")"] = "(", ["]"] = "[", ["}"] = "{", [">"] = "<" }
+---@type table<string, string>  opening bracket → its closer
+local OPENERS = { ["("] = ")", ["["] = "]", ["{"] = "}", ["<"] = ">" }
 
 ---Strip a single layer of matching wrapper characters (quotes/brackets) from
 ---`raw`, plus any unbalanced trailing closer.
@@ -76,6 +79,9 @@ local function strip_wrappers(raw)
   -- part of the name (`C:/Program Files (x86)/x.pdf`) and must be kept.
   -- an opening quote or backtick whose partner is behind the `:line` suffix
   if raw:match("^[\"'`]") and not raw:find(raw:sub(1, 1), 2, true) then raw = raw:sub(2) end
+  -- so for an opening bracket: `at run (src/a.ts:4:2)`, but not `(group)/page.tsx`
+  local closer = OPENERS[raw:sub(1, 1)]
+  if closer and not raw:find(closer, 2, true) then raw = raw:sub(2) end
 
   while true do
     local tail = raw:sub(-1, -1)
@@ -139,8 +145,16 @@ function M.by_extension(line)
       local ext_end = found + #ext - 1
       local left = helpers.expand_left(line, found)
       local right = helpers.expand_right(line, ext_end + 1)
-      -- `right` is on the blank behind the path; Windows would find the file under that name too
-      local raw = strip_wrappers((line:sub(left, right):gsub("%s+$", "")))
+      -- `right` is on the character that ends the path (a blank, a quote, a bracket), no part of it
+      local stop = right
+      if right > ext_end and TERMINATORS[line:sub(right, right)] then stop = right - 1 end
+      local raw = strip_wrappers((line:sub(left, stop):gsub("%s+$", "")))
+      -- the line: `a.ts:4:2`, or in the words of a Python trace, `File "a.py", line 3`
+      local path, lineno, col = raw:match("^(.+):(%d+):(%d+)$")
+      if not path then
+        path, lineno = raw:match("^(.+):(%d+)$")
+      end
+      lineno = lineno or line:match("^[\"'], line (%d+)", stop + 1)
       -- Only keep if it looks path-like
       if
         raw:match("[/\\]")
@@ -148,12 +162,39 @@ function M.by_extension(line)
         or raw:match("^[A-Za-z]:\\")
         or raw:match("^%.%.")
       then
-        out[#out + 1] = { raw = raw, path = raw, lineno = nil, col = nil }
+        out[#out + 1] = {
+          raw = raw,
+          path = path or raw,
+          lineno = tonumber(lineno),
+          col = tonumber(col),
+        }
       end
       pos = ext_end + 1
     end
   end
 
+  return out
+end
+
+---Names with a blank in double quotes (`File "my dir/a.py", line 3`): the other ways end a path at a blank.
+---@param line string
+---@return table[]
+function M.quoted(line)
+  local out = {}
+  for name, to in (line or ""):gmatch('"([^"]+)"()') do
+    if name:find("%s") and (name:find("[/\\]") or name:find("%.%w+$")) then
+      local path, lineno, col = name:match("^(.+):(%d+):(%d+)$")
+      if not path then
+        path, lineno = name:match("^(.+):(%d+)$")
+      end
+      out[#out + 1] = {
+        raw = name,
+        path = path or name,
+        lineno = tonumber(lineno or line:match("^, line (%d+)", to)),
+        col = tonumber(col),
+      }
+    end
+  end
   return out
 end
 

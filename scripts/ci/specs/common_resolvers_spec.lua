@@ -44,12 +44,10 @@ return function(H)
     H.eq(helpers.expand_right(bare, 3), #bare, "nor to the right")
   end)
 
-  H.check("BUG: a line-extracted path keeps the character that ended it", function()
+  H.check("a line-extracted path ends before the character that ended it", function()
     -- `expand_left` returns `j + 1` when it stopped on a terminator;
     -- `expand_right` returns `j`. The right-hand terminator therefore lands
-    -- inside the candidate, and only *bracket* terminators are cleaned up
-    -- afterwards (by `strip_wrappers`), and a blank. A comma, semicolon or
-    -- quote stays put:
+    -- inside the candidate and is cut there; brackets go with `strip_wrappers`.
     local function raw_of(line)
       local out = find.by_extension(line)
       return out[1] and out[1].raw or nil
@@ -59,8 +57,8 @@ return function(H)
       "lua/gopath/config.lua",
       "a blank is cut"
     )
-    H.eq(raw_of("edit docs/a.md, then run"), "docs/a.md,", "BUG: comma")
-    H.eq(raw_of('open "docs/a.md" now'), 'docs/a.md"', "BUG: closing quote")
+    H.eq(raw_of("edit docs/a.md, then run"), "docs/a.md", "a comma is cut")
+    H.eq(raw_of('open "docs/a.md" now'), "docs/a.md", "a closing quote is cut")
     H.eq(raw_of("docs/a.md at end of line"), "docs/a.md", "a blank again")
     H.eq(raw_of("tail is docs/a.md"), "docs/a.md", "a path at the very end comes out clean")
 
