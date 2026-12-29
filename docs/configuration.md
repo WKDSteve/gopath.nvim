@@ -85,9 +85,13 @@ require("gopath").setup({
   -- (`git show` in a read-only buffer) or "web" (the commit page of the remote).
   -- `g|`, `g\` and `g}` pick a split, a vsplit and a tab whatever `open` says.
   -- `commit = false` turns it off like `enable = false`.
+  -- `border` is the border of the float: a style name ("none", "single", "double",
+  -- "rounded", "solid", "shadow", and "bold" where Neovim knows it) or a list of
+  -- 1, 2, 4 or 8 border pieces (`:help nvim_open_win()`). Unset: rounded, until 'winborder' is set.
   commit = {
     enable = true,
     open   = "float",
+    border = nil,
   },
 
   -- Fuzzy alternate when file not found
@@ -274,3 +278,4 @@ require("gopath").setup({
 
 The float that shows a commit has a rounded border. It is a default: set `'winborder'` (Neovim 0.11) and the float gets
 that one.
+`commit.border` names a border for this window and wins over `'winborder'`.

@@ -39,6 +39,45 @@ local function is_string_list(t)
   return true
 end
 
+---True for a border of the shape `nvim_open_win` takes: a style name this Neovim knows (it completes them for
+---'winborder', "bold" is newer than the others), or a list of 1, 2, 4 or 8 pieces, each a character or
+---`{ char, hl_group }`. A character is empty or one cell wide, and a corner is only empty next to an empty edge:
+---`nvim_open_win` raises on anything else, after `setup()`.
+---@private
+---@param v any
+---@return boolean
+local function is_border(v)
+  if type(v) == "string" then
+    return v == ""
+      or vim.list_contains({ "none", "single", "double", "rounded", "solid", "shadow" }, v)
+      or vim.list_contains(vim.fn.getcompletion("set winborder=", "cmdline"), v)
+  end
+  if type(v) ~= "table" or not is_list(v) or not vim.list_contains({ 1, 2, 4, 8 }, #v) then
+    return false
+  end
+  local chars = {}
+  for i, piece in ipairs(v) do
+    local char, hl = piece, nil
+    if type(piece) == "table" then
+      if not is_list(piece) or #piece > 2 then return false end
+      char, hl = piece[1], piece[2]
+    end
+    if type(char) ~= "string" or vim.api.nvim_strwidth(char) > 1 then return false end
+    if hl ~= nil and type(hl) ~= "string" and not (type(hl) == "number" and hl % 1 == 0) then
+      return false
+    end
+    chars[i] = char
+  end
+  -- The pieces repeat round the frame from the top-left corner: 1, 3, 5 and 7 are the corners.
+  local function at(i)
+    return chars[(i - 1) % #chars + 1]
+  end
+  for corner = 1, 7, 2 do
+    if at(corner) == "" and at(corner + 7) ~= "" and at(corner + 1) ~= "" then return false end
+  end
+  return true
+end
+
 ---Keys `setup()` recognizes, recursively: a nested table's own value may
 ---itself be one of these tags (see `alternate.frecency`/`external.pdf`
 ---below), and `validate_value` walks the whole thing by full dotted path
@@ -87,7 +126,9 @@ end
 ---    `tailsearch.max_components`/`tailsearch.limit` (`math.min`/`math.max`
 ---    on the resolve fast path). Zero and negative values are left alone —
 ---    every one of those consumers already tolerates them.
----@alias GopathConfigSpec true|"list"|"string_list"|"languages"|"number"|table<string, GopathConfigSpec>
+---  * `"border"` — a border `nvim_open_win` takes (see `is_border`); anything
+---    else would make opening the window fail, so it is dropped.
+---@alias GopathConfigSpec true|"list"|"string_list"|"languages"|"number"|"border"|table<string, GopathConfigSpec>
 ---@type table<string, GopathConfigSpec>
 local KNOWN = {
   dev_mode = true,
@@ -180,6 +221,7 @@ local KNOWN = {
   commit = {
     enable = true,
     open = true,
+    border = "border",
   },
   mappings = {
     open_here = true,
@@ -312,6 +354,13 @@ local function validate_value(value, spec, path, allow_false, found_issues)
     found_issues[#found_issues + 1] = ("option '%s' must be a number, got %s -- using the default"):format(
       path,
       type(value)
+    )
+    return nil, false
+  elseif spec == "border" then
+    if is_border(value) then return value, true end
+    found_issues[#found_issues + 1] = ("option '%s' must be a border style name or a list of 1, 2, 4 or 8 border pieces, got %s -- using the default"):format(
+      path,
+      vim.inspect(value)
     )
     return nil, false
   elseif type(spec) == "table" then

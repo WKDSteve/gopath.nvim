@@ -61,7 +61,7 @@ the right line.
 > on the remote's web host. `gP` follows `commit.open` (default float),
 > `<leader>pc` asks where, and a commit the repository lacks offers to fetch
 > it. In the `git show` view a `diff --git` / `+++ b/` line jumps to the file
-> (`commit = { enable, open }` or `commit = false`, see
+> (`commit = { enable, open, border }` or `commit = false`, see
 > [Commits](docs/FEATURES/COMMITS.md)). Needs lib.nvim's `git.commit_ref`.
 >
 > All of the above are soft: without them everything else works unchanged.

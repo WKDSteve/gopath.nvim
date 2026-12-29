@@ -233,6 +233,38 @@ return function(H)
     config.setup({})
   end)
 
+  H.check("commit: the float has the rounded border, or the one of commit.border", function()
+    ---@param commit_opts table|false|nil
+    ---@return any border as nvim_win_get_config reports it
+    local function border_with(commit_opts)
+      reset_layout()
+      config.setup({ commit = commit_opts })
+      OPEN_COMMIT.open(result_for(second:sub(1, 8)), "float")
+      wait(in_show_buffer, "the float")
+      local border = vim.api.nvim_win_get_config(0).border
+      vim.cmd("normal q")
+      return border
+    end
+    H.eq(border_with(nil)[1], "╭", "the default")
+    H.eq(border_with({ border = "double" })[1], "╔", "a style name")
+    H.eq(border_with({ border = { "x" } })[1], "x", "its own characters")
+    local none = border_with({ border = "none" })
+    H.truthy(none == nil or none == "none", "no border")
+    H.eq(border_with(false)[1], "╭", "commit = false names none")
+    if vim.fn.exists("&winborder") == 1 then
+      local saved = vim.o.winborder
+      vim.o.winborder = "double"
+      local unset, off = border_with(nil), border_with(false)
+      local single, empty = border_with({ border = "single" }), border_with({ border = "" })
+      vim.o.winborder = saved
+      H.eq(unset[1], "╔", "unset, 'winborder' decides")
+      H.eq(off[1], "╔", "commit = false, 'winborder' decides")
+      H.eq(single[1], "┌", "commit.border wins over 'winborder'")
+      H.truthy(empty == nil or empty == "none", "an empty one too")
+    end
+    config.setup({})
+  end)
+
   H.check("commit: repo@hash opens in the right repo wherever the buffer is", function()
     reset_layout()
     local elsewhere = H.tmpdir()
