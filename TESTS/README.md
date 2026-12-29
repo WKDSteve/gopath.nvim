@@ -193,7 +193,7 @@ and the 8 in `headless_tests.lua`.
 | `live_roots_spec` | `truncated/roots.lua` and the walk of `truncated/finder.lua`: which folders are roots by themselves (not the home folder, a drive, a share), and that nested roots are read once without losing a hit |
 | `linked_folder_spec` | the unsaved text of a file is found when the path leads to its folder through a link, or the file was opened through one |
 | `open_failed_spec`, `help_quickfix_spec` | what is left behind when a file does not open or no help is found |
-| `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer) and `truncated/finder.lua` (the async walk) |
+| `truncated_spec` | `truncated/cache.lua` (scan, exclusions, depth, both search strategies, persistence validation, staleness, roots, the refresh timer, no use of the deprecated `vim.loop`) and `truncated/finder.lua` (the async walk) |
 | `lang_resolvers_spec` | `resolvers/common/lang_helper.lua` and all eight language resolvers — python, go, rust, c/cpp, javascript/typescript, csharp, zig, java — each against a real miniature project |
 | `python_imported_name_spec` | `from . import x` and `from pkg import x` with the cursor on `x`: the module x, or the package when x is only a name in it |
 | `common_resolvers_spec` | `resolvers/common/`: the extractor (terminators, boundary expansion, dedup, all three find algorithms), `linepath.lua`, `filetoken.lua`, `env_path.lua`, `help.lua` |

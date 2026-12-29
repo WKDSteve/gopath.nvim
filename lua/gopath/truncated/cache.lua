@@ -21,7 +21,7 @@ local safe = require("gopath.util.safe_notify")
 local LOG = require("gopath.util.log")
 local PATH = require("gopath.util.path")
 local async = require("lib.nvim.async")
-local uv = vim.loop
+local uv = vim.uv
 
 ---Deterministic, filesystem-safe short key for `s`. Not cryptographic --
 ---only used to tell one project's scan-roots set apart from another's on

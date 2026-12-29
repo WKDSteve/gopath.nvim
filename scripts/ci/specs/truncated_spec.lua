@@ -1190,6 +1190,16 @@ return function(H)
     H.eq(#hits, 1, "one file, one entry")
   end)
 
+  H.check("the index works where Neovim has no `vim.loop` (deprecated, removed in 1.0)", function()
+    H.with_modules({}, function()
+      H.with_field(vim, "loop", nil, function()
+        local own = require("gopath.truncated.cache")
+        own.setup({})
+        H.truthy(#own._get_config().scan_roots > 0, "the default roots are set")
+      end)
+    end, { unload = { "gopath.truncated.cache" } })
+  end)
+
   -- Leave the cache configured the way `gopath.setup({})` left it, so later
   -- specs and the two older runners see the same auto-detected roots.
   H.with_modules(fake_persistence({ readable = false, write_ok = true }), function()
