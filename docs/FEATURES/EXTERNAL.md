@@ -104,6 +104,11 @@ A `file:` link that names a program, or a file on another computer, is reported
 and not opened by any of them (`lib.nvim.fs.open.is_program`; without that
 module no `file:` link is opened).
 
+An address of any scheme but `http`, `https` and `mailto` (`ssh:`, `ftp:`,
+`magnet:`, ...) starts whatever the system has for it, so it is asked about first.
+lib.nvim puts the question; without lib.nvim, or with one that is too old to ask
+about schemes, such an address is reported and not opened.
+
 A path in the text that leads to a file the system would run (`.exe`, `.lnk`, on
 Linux and macOS a file with an executable bit that is no document, image, sound
 or video) is asked about first: the
