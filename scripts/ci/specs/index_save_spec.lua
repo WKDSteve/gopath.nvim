@@ -241,7 +241,14 @@ return function(H)
     with_file(function(file, dir)
       local index_file = require("gopath.truncated.index_file")
       local a, b = list(MANY, "a"), list(MANY / 2, "b")
-      local left, reads = 6, 0
+      local left, reads, next_read = 1, 0, 0
+      index_file.write(file, { paths = a, scan_roots = {}, version = 1 }, function()
+        left = 0
+      end)
+      wait(function()
+        return left == 0
+      end, "there is an index to read")
+      left = 6
       for _ = 1, 3 do
         for _, paths in ipairs({ a, b }) do
           index_file.write(file, { paths = paths, scan_roots = {}, version = 1 }, function(ok, err)
@@ -251,6 +258,8 @@ return function(H)
         end
       end
       wait(function()
+        -- a reader without a pause has the file open most of the time, and Windows replaces no open file
+        if uv.hrtime() < next_read then return left == 0 end
         -- Windows opens no file in the moment it is being replaced: that reader finds nothing, never a part
         local fd = io.open(file, "rb")
         if fd then
@@ -264,6 +273,7 @@ return function(H)
           H.truthy(#paths == #a or #paths == #b, "a whole list, got " .. #paths)
           H.truthy(vim.deep_equal(paths, #paths == #a and a or b), "of one editor")
           reads = reads + 1
+          next_read = uv.hrtime() + 20e6
         end
         return left == 0
       end, "every write finished")
