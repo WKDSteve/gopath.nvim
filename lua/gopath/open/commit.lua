@@ -102,7 +102,7 @@ local function make_buffer(lines, full, dir, name)
   return buf
 end
 
----The border of the float: `commit.border` (`commit = false` has none, `<leader>pc` still opens the float then).
+---The border of the float: `commit.border`. `commit = false` has none; a direct caller of `M.open` still gets a float.
 ---@return string|table
 local function float_border()
   local cfg = C.get().commit
