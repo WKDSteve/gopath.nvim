@@ -145,6 +145,7 @@ function M.open(res, mode)
   end
 
   local place = PLACEMENT[mode or "edit"] or PLACEMENT.edit
+  local undo = place == PLACEMENT.edit and require("gopath.open.place").leave_pinned() or nil
   local wins = #vim.api.nvim_tabpage_list_wins(0)
   local tabs = #vim.api.nvim_list_tabpages()
   place()
@@ -154,6 +155,7 @@ function M.open(res, mode)
   local target = CROSS.to_native(res.path)
   local ok, err = pcall(require("lib.nvim.buffer.open_literal"), target)
   if not ok then
+    if undo then undo() end
     if placed then
       -- nothing to show in the window that was made for it
       local buf = vim.api.nvim_get_current_buf()

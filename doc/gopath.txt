@@ -75,6 +75,8 @@ are registered, and no error is shown — gP does nothing and even
 Default keymaps (all configurable, see |gopath-config-mappings|):
 
   gP            Open target in current window
+                (one pinned to its buffer with 'winfixbuf', a float or a
+                file tree: in the window it was opened from)
   g|            Open target in horizontal split
   g\            Open target in vertical split
   g}            Open target in new tab

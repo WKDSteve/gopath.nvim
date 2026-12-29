@@ -22,6 +22,26 @@ local OWN_PLACE = {
 ---Of these, the ones that open beside the current window.
 local BESIDE = { window = true, split = true, vsplit = true }
 
+---For what opens in the current window: a window that is pinned to its buffer ('winfixbuf': a float of `ui.kit`, a file
+---tree) refuses another one with E1513, so the window it was opened from becomes the current one, else another that takes
+---a file, else a new split (`lib.nvim.buffer.goto_file`).
+---@return fun() undo  Back to where it was, for a file that could not be opened after all
+function M.leave_pinned()
+  local from = vim.api.nvim_get_current_win()
+  if not vim.wo[from].winfixbuf then
+    return function() end
+  end
+  local ok, goto_file = pcall(require, "lib.nvim.buffer.goto_file")
+  if not ok then
+    return function() end
+  end -- an older lib.nvim: Neovim says E1513
+  local win, made = goto_file.focus()
+  return function()
+    if made and vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_win_close, win, false) end
+    if vim.api.nvim_win_is_valid(from) then vim.api.nvim_set_current_win(from) end
+  end
+end
+
 ---Remember the current window and its buffer.
 ---@return fun(mode: string|nil, path: string|nil): boolean back  Go back there to open `path`. False, and said, when the
 ---  window is closed or shows another buffer and `mode` would replace what the current one shows.

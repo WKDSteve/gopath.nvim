@@ -21,7 +21,7 @@ via `require("gopath").setup({ mappings = ..., commands = ... })`. See
 
 | lhs | mode | config key | action |
 | --- | --- | --- | --- |
-| `gP` | n | `open_here` | Resolve and open in current window |
+| `gP` | n | `open_here` | Resolve and open in current window; in a window pinned to its buffer (`winfixbuf`: a float, a file tree) the file opens in the window it came from |
 | `g\|` | n | `open_split` | Resolve and open in horizontal split |
 | `g\` | n | `open_vsplit` | Resolve and open in vertical split |
 | `g}` | n | `open_tab` | Resolve and open in new tab |

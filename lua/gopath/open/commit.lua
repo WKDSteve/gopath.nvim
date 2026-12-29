@@ -141,6 +141,8 @@ local function show_buffer(buf, target, title)
     vim.cmd.vsplit()
   elseif target == "tab" then
     vim.cmd.tabnew()
+  else
+    require("gopath.open.place").leave_pinned()
   end
   local win = vim.api.nvim_get_current_win()
   local prev = vim.api.nvim_win_get_buf(win)
@@ -357,6 +359,8 @@ function M.open_file(res, mode)
         vim.cmd.vsplit()
       elseif mode == "tab" then
         vim.cmd.tabnew()
+      else
+        require("gopath.open.place").leave_pinned()
       end
       vim.api.nvim_win_set_buf(0, buf)
       LOG.info(
