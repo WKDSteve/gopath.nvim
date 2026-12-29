@@ -625,6 +625,31 @@ return function(H)
     H.match(joined, "lib%.nvim detected", "lib.nvim is on the runtimepath in this run")
   end)
 
+  H.check("health.check: without lib.nvim it says so and ends without an error", function()
+    local report = {}
+    local recorder = {}
+    for _, kind in ipairs({ "start", "ok", "warn", "error", "info" }) do
+      recorder[kind] = function(m)
+        report[#report + 1] = kind .. ": " .. tostring(m)
+      end
+    end
+    local unload = {}
+    for name in pairs(package.loaded) do
+      if name == "gopath" or name:find("^gopath%.") then unload[#unload + 1] = name end
+    end
+    if not package.loaded["gopath.health"] then unload[#unload + 1] = "gopath.health" end
+    H.with_modules({
+      ["lib.nvim.bindings.usercmd.composer"] = false,
+      ["lib.lua.config.schema"] = false,
+      ["lib.nvim.notify"] = false,
+    }, function()
+      H.with_field(vim, "health", recorder, function()
+        require("gopath.health").check()
+      end)
+    end, { unload = unload })
+    H.match(table.concat(report, "\n"), "error: lib%.nvim not found")
+  end)
+
   H.check("health.check: every mapping of the defaults is listed with its lhs", function()
     local infos = {}
     local function no_op() end

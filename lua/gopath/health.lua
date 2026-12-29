@@ -145,11 +145,14 @@ end
 
 ---Report lib.nvim availability (required for the `:Gopath` command layer).
 ---@internal
+---@return boolean found
 local function check_lib_nvim()
   start_s("lib.nvim")
+  local found = false
   -- Required: the :Gopath command layer (lib.nvim.bindings.usercmd.composer)
   -- registers unconditionally, no pcall fallback.
   if require_ok("lib.nvim.bindings.usercmd.composer") then
+    found = true
     ok_s("lib.nvim detected (:Gopath command layer available)")
     if not require_ok("lib.nvim.fs.foreign_host") then
       warn_s("lib.nvim has no lib.nvim.fs.foreign_host (lib.nvim too old)", {
@@ -171,6 +174,7 @@ local function check_lib_nvim()
         .. "  install WKDSteve/ui.nvim for the themed dialog"
     )
   end
+  return found
 end
 
 ---Report filetree.nvim availability and setup state.
@@ -515,9 +519,11 @@ function M.check()
   check_neovim()
   check_external_tools()
   check_lsp()
+  -- Without lib.nvim gopath's own modules do not load: asking them would end the
+  -- report with an error, on exactly the machine whose report has to name lib.nvim.
+  if not check_lib_nvim() then return end
   check_open_nvim()
   check_tasks_nvim()
-  check_lib_nvim()
   check_filetree_nvim()
   check_pdfport()
   check_images_nvim()
@@ -537,12 +543,7 @@ function M.check()
     deps_health.report_for("gopath.nvim")
   end
 
-  -- Guarded like the deps report above it: without lib.nvim this require
-  -- throws, and `:checkhealth gopath` would abort right here -- on exactly the
-  -- machine whose report says lib.nvim is missing, so the user would never get
-  -- to read the diagnosis they came for.
-  local ok_composer, composer = pcall(require, "lib.nvim.bindings.usercmd.composer")
-  if ok_composer then composer.checkhealth("Gopath") end
+  require("lib.nvim.bindings.usercmd.composer").checkhealth("Gopath")
 end
 
 return M
