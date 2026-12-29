@@ -118,7 +118,7 @@ local function show_buffer(buf, target, title)
       row = math.floor((vim.o.lines - height) / 2) - 1,
       col = math.floor((vim.o.columns - width) / 2),
       style = "minimal",
-      border = "rounded",
+      border = require("lib.nvim.window.border")("rounded"),
       title = " " .. title .. " ",
       title_pos = "center",
     })

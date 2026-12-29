@@ -283,6 +283,28 @@ return function(H)
     end)
   end)
 
+  H.check("the float draws our border until 'winborder' is set", function()
+    if vim.fn.exists("&winborder") == 0 then
+      print("n/a  'winborder' came with Neovim 0.11")
+      return
+    end
+    local winborder, seen = vim.o.winborder, {}
+    with_git("local", {}, function(OC, git)
+      for _, option in ipairs({ "", "double" }) do
+        vim.o.winborder = option
+        asked_here()
+        H.capture_notify(function()
+          OC.open({ commit = { sha = "aaaaaaa" } }, "float")
+          git.resolve()
+          git.show()
+        end)
+        seen[#seen + 1] = vim.api.nvim_win_get_config(0).border[1]
+      end
+    end)
+    vim.o.winborder = winborder
+    H.eq(table.concat(seen, " "), "╭ ╔")
+  end)
+
   ---The offer for a missing commit, recorded; `answer(choice)` picks from it.
   local function recorded_select()
     local rec = { asked = 0 }

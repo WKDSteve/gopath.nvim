@@ -269,3 +269,8 @@ require("gopath").setup({
   },
 })
 ```
+
+## Window borders
+
+The float that shows a commit has a rounded border. It is a default: set `'winborder'` (Neovim 0.11) and the float gets
+that one.
