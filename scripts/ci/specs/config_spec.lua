@@ -549,7 +549,16 @@ return function(H)
         c.setup({})
         H.eq(c.get().commit.border, "rounded", "the default")
         local pieces = { { "+", "Special" }, "-", "+", "|" }
-        for _, border in ipairs({ "none", "", "single", "shadow", { "x" }, pieces }) do
+        for _, border in ipairs({
+          "none",
+          "",
+          "single",
+          "shadow",
+          { "x" },
+          { "" },
+          { "a", "" },
+          pieces,
+        }) do
           c.setup({ commit = { border = border } })
           H.same(c.issues(), {})
           H.same(c.get().commit.border, border)
@@ -563,6 +572,12 @@ return function(H)
           { 1 },
           { { 1 } },
           { a = "x" },
+          { "ab" },
+          { "a", "漢" },
+          { { "x", "H", "y" } },
+          { {} },
+          { { "x", true } },
+          { "", "a" },
         }) do
           c.setup({ commit = { border = border } })
           H.eq(#c.issues(), 1, "reported: " .. vim.inspect(border))
