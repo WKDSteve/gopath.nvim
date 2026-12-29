@@ -6,13 +6,10 @@
 --- All other callers should import this module instead of calling vim.notify
 --- directly so that the prefix and level policy stay consistent.
 ---
---- lib.nvim is a soft dependency: when its notifier is installed, info/warn/
---- error/debug delegate to it (consistent notification styling across the
---- author's plugins); otherwise this falls back to plain vim.notify.
+--- It is lib.nvim's notifier with the prefix "[gopath]".
 
-local M = {}
-
-local PREFIX = "[gopath]"
+---@class Gopath.Log : Lib.Notify.Notifier
+local M = require("lib.nvim.notify").create("[gopath]")
 
 local _cfg = nil
 
@@ -27,52 +24,13 @@ local function dev_mode()
   return ok and type(cfg) == "table" and cfg.dev_mode == true
 end
 
----@type table|nil
-local lib_notify
-do
-  local ok, mod = pcall(require, "lib.nvim.notify")
-  if ok and type(mod) == "table" and type(mod.create) == "function" then
-    local create_ok, notifier = pcall(mod.create, PREFIX)
-    if create_ok and type(notifier) == "table" then lib_notify = notifier end
-  end
-end
+local debug = M.debug
 
 ---Emit a message only when dev_mode is active.
 ---@param msg string
-function M.debug(msg)
-  if not dev_mode() then return end
-  if lib_notify then
-    lib_notify.debug(msg)
-  else
-    vim.notify(PREFIX .. " " .. msg, vim.log.levels.DEBUG)
-  end
-end
-
----@param msg string
-function M.info(msg)
-  if lib_notify then
-    lib_notify.info(msg)
-  else
-    vim.notify(PREFIX .. " " .. msg, vim.log.levels.INFO)
-  end
-end
-
----@param msg string
-function M.warn(msg)
-  if lib_notify then
-    lib_notify.warn(msg)
-  else
-    vim.notify(PREFIX .. " " .. msg, vim.log.levels.WARN)
-  end
-end
-
----@param msg string
-function M.error(msg)
-  if lib_notify then
-    lib_notify.error(msg)
-  else
-    vim.notify(PREFIX .. " " .. msg, vim.log.levels.ERROR)
-  end
+---@param opts? table
+function M.debug(msg, opts)
+  if dev_mode() then debug(msg, opts) end
 end
 
 return M

@@ -135,79 +135,38 @@ return function(H)
 
   -- ── log ────────────────────────────────────────────────────────────────────
 
-  H.check("log: without lib.nvim's notifier every level goes to vim.notify, prefixed", function()
-    H.with_modules({ ["lib.nvim.notify"] = false }, function()
-      local LOG = require("gopath.util.log")
-      local notes = H.capture_notify(function()
-        LOG.info("hello")
-        LOG.warn("careful")
-        LOG.error("boom")
-      end)
-      H.eq(#notes, 3, "three notifications")
-      H.eq(notes[1].msg, "[gopath] hello")
-      H.eq(notes[1].level, vim.log.levels.INFO)
-      H.eq(notes[2].level, vim.log.levels.WARN)
-      H.eq(notes[3].level, vim.log.levels.ERROR)
-    end, { unload = { "gopath.util.log" } })
-    H.fresh("gopath.util.log")
+  H.check("log: every level goes to vim.notify, prefixed", function()
+    local LOG = require("gopath.util.log")
+    local notes = H.capture_notify(function()
+      LOG.info("hello")
+      LOG.warn("careful")
+      LOG.error("boom")
+    end)
+    H.eq(#notes, 3, "three notifications")
+    H.eq(notes[1].msg, "[gopath] hello")
+    H.eq(notes[1].level, vim.log.levels.INFO)
+    H.eq(notes[2].level, vim.log.levels.WARN)
+    H.eq(notes[3].level, vim.log.levels.ERROR)
   end)
 
   H.check("log.debug is silent unless dev_mode is on", function()
     local config = require("gopath.config")
-    H.with_modules({ ["lib.nvim.notify"] = false }, function()
-      local LOG = require("gopath.util.log")
+    local LOG = require("gopath.util.log")
 
-      config.setup({ dev_mode = false })
-      H.eq(#H.capture_notify(function()
-        LOG.debug("quiet")
-      end), 0, "off by default")
+    config.setup({ dev_mode = false })
+    H.eq(#H.capture_notify(function()
+      LOG.debug("quiet")
+    end), 0, "off by default")
 
-      config.setup({ dev_mode = true })
-      local on = H.capture_notify(function()
-        LOG.debug("loud")
-      end)
-      config.setup({ dev_mode = false })
+    config.setup({ dev_mode = true })
+    local on = H.capture_notify(function()
+      LOG.debug("loud")
+    end)
+    config.setup({ dev_mode = false })
 
-      H.eq(#on, 1, "emitted with dev_mode")
-      H.eq(on[1].msg, "[gopath] loud")
-      H.eq(on[1].level, vim.log.levels.DEBUG)
-    end, { unload = { "gopath.util.log" } })
-    H.fresh("gopath.util.log")
-  end)
-
-  H.check("log: delegates to lib.nvim's notifier when it is installed", function()
-    local seen = {}
-    local fake = {
-      create = function(prefix)
-        return {
-          debug = function(m)
-            seen[#seen + 1] = { "debug", prefix, m }
-          end,
-          info = function(m)
-            seen[#seen + 1] = { "info", prefix, m }
-          end,
-          warn = function(m)
-            seen[#seen + 1] = { "warn", prefix, m }
-          end,
-          error = function(m)
-            seen[#seen + 1] = { "error", prefix, m }
-          end,
-        }
-      end,
-    }
-    H.with_modules({ ["lib.nvim.notify"] = fake }, function()
-      local LOG = require("gopath.util.log")
-      local direct = H.capture_notify(function()
-        LOG.info("routed")
-        LOG.warn("routed too")
-      end)
-      H.eq(#direct, 0, "nothing goes to vim.notify directly")
-      H.eq(#seen, 2, "both reached the notifier")
-      H.eq(seen[1][1], "info")
-      H.eq(seen[1][2], "[gopath]", "created with gopath's prefix")
-      H.eq(seen[1][3], "routed", "message passed through unprefixed")
-    end, { unload = { "gopath.util.log" } })
-    H.fresh("gopath.util.log")
+    H.eq(#on, 1, "emitted with dev_mode")
+    H.eq(on[1].msg, "[gopath] loud")
+    H.eq(on[1].level, vim.log.levels.DEBUG)
   end)
 
   -- ── safe / safe_notify ─────────────────────────────────────────────────────
