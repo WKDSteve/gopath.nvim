@@ -102,6 +102,14 @@ local function make_buffer(lines, full, dir, name)
   return buf
 end
 
+---The border of the float: `commit.border`, else rounded until 'winborder' is set (nil: Neovim takes that one).
+---`commit = false` names none; a direct caller of `M.open` still gets a float.
+---@return string|table|nil
+local function float_border()
+  local cfg = C.get().commit
+  return type(cfg) == "table" and cfg.border or require("lib.nvim.window.border")("rounded")
+end
+
 ---Show `buf` the way `target` says.
 ---@param buf integer
 ---@param target GopathCommitTarget
@@ -118,7 +126,7 @@ local function show_buffer(buf, target, title)
       row = math.floor((vim.o.lines - height) / 2) - 1,
       col = math.floor((vim.o.columns - width) / 2),
       style = "minimal",
-      border = require("lib.nvim.window.border")("rounded"),
+      border = float_border(),
       title = " " .. title .. " ",
       title_pos = "center",
     })
