@@ -123,6 +123,7 @@
 ---@class GopathCommit
 ---@field enable boolean Default: true. Resolve a commit hash (`a02ddae`, `repo@a02ddae`) under the cursor.
 ---@field open "float"|"split"|"vsplit"|"tab"|"current"|"web" Default: "float". Where `gP` shows the commit.
+---@field border string|table Default: "rounded". Border of the float, any border `nvim_open_win` takes.
 
 ---@class GopathTasks
 ---@field enable boolean Default: true. Resolve a task id under the cursor through tasks.nvim; a no-op without it.

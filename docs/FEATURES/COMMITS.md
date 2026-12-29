@@ -68,5 +68,12 @@ for a missing file: the version of the commit, never a prompt to create it.
 commit = {
   enable = true,    -- commit = false turns it off as well
   open   = "float", -- "float" | "split" | "vsplit" | "tab" | "current" | "web"
+  border = "rounded", -- border of the float, any border `nvim_open_win` takes
 }
 ```
+
+`border` is a style name (`"none"`, `"single"`, `"double"`, `"rounded"`,
+`"solid"`, `"shadow"`, and `"bold"` where Neovim knows it) or a list of 1, 2, 4
+or 8 border pieces, see `:help nvim_open_win()`. `"none"` also drops the title.
+To follow Neovim's own setting, pass a style name from there:
+`border = vim.o.winborder` (empty, its default, means no border).

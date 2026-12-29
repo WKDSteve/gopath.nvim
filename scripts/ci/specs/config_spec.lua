@@ -542,6 +542,36 @@ return function(H)
     end)
   end)
 
+  H.check(
+    "setup: commit.border takes what nvim_open_win takes, anything else is dropped",
+    function()
+      H.config_sandbox(function(c)
+        c.setup({})
+        H.eq(c.get().commit.border, "rounded", "the default")
+        local pieces = { { "+", "Special" }, "-", "+", "|" }
+        for _, border in ipairs({ "none", "", "single", "shadow", { "x" }, pieces }) do
+          c.setup({ commit = { border = border } })
+          H.same(c.issues(), {})
+          H.same(c.get().commit.border, border)
+        end
+        for _, border in ipairs({
+          "nope",
+          1,
+          false,
+          {},
+          { "a", "b", "c" },
+          { 1 },
+          { { 1 } },
+          { a = "x" },
+        }) do
+          c.setup({ commit = { border = border } })
+          H.eq(#c.issues(), 1, "reported: " .. vim.inspect(border))
+          H.eq(c.get().commit.border, "rounded", "the default stays: " .. vim.inspect(border))
+        end
+      end)
+    end
+  )
+
   H.check("setup: a second call resets a table option, not just merges over it (LUA-87)", function()
     H.config_sandbox(function(c)
       c.setup({ truncated = { enable = false } })

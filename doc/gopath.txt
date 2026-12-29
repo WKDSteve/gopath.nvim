@@ -555,9 +555,10 @@ commands = {
 tasks   = { enable = true, vaults = nil }
     Task ids under the cursor, resolved through tasks.nvim.
 
-commit  = { enable = true, open = "float" }
+commit  = { enable = true, open = "float", border = "rounded" }
     Commit hashes. open: "float" | "split" | "vsplit" | "tab" | "current"
-    | "web".
+    | "web". border: the border of the float, a style name or a list of
+    border pieces, see |nvim_open_win()|.
 
 create_on_missing = { enable = true, confirm = true }
     Offer to create a missing file.
