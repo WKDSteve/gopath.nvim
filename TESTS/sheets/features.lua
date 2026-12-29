@@ -14,7 +14,6 @@ return {
     title = "gF resolves identifiers, table chains, config values, paths in comments and strings, and help tags",
     docs = "docs/FEATURES/LANGUAGES.md",
   },
-  -- No sheet: walked by hand with TESTS/01_linepath.lua and TESTS/04_stack_traces.lua.
   {
     id = "gopath.whole-line",
     title = "A path anywhere on the line is found, with path:line:col from stack traces",

@@ -5,6 +5,7 @@
 -- offered first. The picker is a recorder of the rows it was handed that takes the row named in `_G.WANT`.
 return {
   id = "gopath.alternate-frecency",
+  feature = "gopath.fuzzy",
   title = "gopath.nvim: the fuzzy alternate offers first the file that was picked before",
   task = "ALL/blaetter-fuer-den-plugin-roadmap-testplan-7-bloecke",
   steps = {
